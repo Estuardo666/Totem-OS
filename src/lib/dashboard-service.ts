@@ -11,6 +11,7 @@ import type { ApiActor } from "./api-actor.ts";
 import { db } from "./db.ts";
 import { countsTowardTeamLateness } from "./content-task-lateness.ts";
 import { getReceivablesFromDb } from "./finance-transaction-service.ts";
+import { businessDayRange, businessMonthRange } from "./business-time.ts";
 
 const EDITOR_PENDING_STATUSES = new Set(["RECORDED", "EDITING", "REVIEW_CLIENT"]);
 const COMMUNITY_PENDING_STATUSES = new Set(["IDEA", "SCRIPT", "CLIENT_APPROVED"]);
@@ -26,20 +27,6 @@ const PIPELINE_STAGES = [
 
 function iso(value: Date | null): string | null {
   return value ? value.toISOString() : null;
-}
-
-function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function endOfDay(date: Date): Date {
-  const end = startOfDay(date);
-  end.setDate(end.getDate() + 1);
-  return end;
-}
-
-function startOfMonth(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
 function getPipelineKey(status: string): string {
@@ -90,9 +77,9 @@ function mapTask(task: {
  */
 export async function loadDashboard(actor: ApiActor): Promise<DashboardData> {
   const now = new Date();
-  const todayStart = startOfDay(now);
-  const todayEnd = endOfDay(now);
-  const monthStart = startOfMonth(now);
+  // Días y meses en hora de Ecuador: el servidor corre en UTC.
+  const { start: todayStart, end: todayEnd } = businessDayRange(now);
+  const { start: monthStart } = businessMonthRange(now);
   const fourDaysFromNow = new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000);
 
   const activeClientFilter: Prisma.ClientWhereInput = { status: { not: "INACTIVE" } };
