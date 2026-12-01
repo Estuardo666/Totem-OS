@@ -2,6 +2,7 @@
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { BUSINESS_TIME_ZONE, businessMonthRange, businessYearMonth } from "@/lib/business-time";
 import type { ApiResponse } from "@/types";
 
 function roundCurrency(value: number): number {
@@ -160,11 +161,16 @@ export async function getFinancialStatsFromDb(
     if (!userId) return { success: false, error: "No autenticado" };
 
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-    const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const prevMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-    const currentMonthLabel = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric" }).format(monthStart);
+    // Mes de negocio en hora de Ecuador: el servidor corre en UTC y, sin esto,
+    // el último día del mes desde las 19:00 se calcula como el mes siguiente.
+    const currentMonthRange = businessMonthRange(now);
+    const prevMonthRange = businessMonthRange(now, -1);
+    const monthStart = currentMonthRange.start;
+    const monthEnd = new Date(currentMonthRange.end.getTime() - 1);
+    const prevMonthStart = prevMonthRange.start;
+    const prevMonthEnd = new Date(prevMonthRange.end.getTime() - 1);
+    const businessMonth = businessYearMonth(now);
+    const currentMonthLabel = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric", timeZone: BUSINESS_TIME_ZONE }).format(monthStart);
     let recurringClients: RecurringClientRow[] = [];
     let currentMonthClosures: ClosureClientRow[] = [];
 
@@ -185,8 +191,8 @@ export async function getFinancialStatsFromDb(
         db.$queryRaw<Array<ClosureClientRow>>`
           SELECT "clientId"
           FROM "ClientMonthlyClosure"
-          WHERE "year" = ${now.getFullYear()}
-            AND "month" = ${now.getMonth() + 1}
+          WHERE "year" = ${businessMonth.year}
+            AND "month" = ${businessMonth.month}
         `,
       ]);
     }
