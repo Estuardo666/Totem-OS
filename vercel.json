@@ -4,10 +4,6 @@
     {
       "path": "/api/cron/sync-social-metrics",
       "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/cron/whatsapp-team-daily",
-      "schedule": "0 13 * * *"
     }
   ]
 }
