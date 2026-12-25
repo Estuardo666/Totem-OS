@@ -17,6 +17,12 @@ function assertTestDatabase() {
   if (!databaseUrl.startsWith("postgresql://") && !databaseUrl.startsWith("postgres://")) {
     throw new Error("Integration tests require a PostgreSQL DATABASE_URL.");
   }
+
+  // El reinicio vacía todas las tablas: solo se acepta una base de esta máquina.
+  const { hostname } = new URL(databaseUrl);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+    throw new Error("Refusing to mutate a remote database: integration tests only run against localhost.");
+  }
 }
 
 /** Vacía todas las tablas de aplicación, conservando el historial de Prisma. */
