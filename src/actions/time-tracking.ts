@@ -6,6 +6,10 @@ import type { ApiResponse } from "@/types";
 import type { TimeEntry } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { getActiveProvider } from "@/lib/ai/ai-provider-service";
+import { businessDayRange } from "@/lib/business-time";
+import { currentPeriod, ecuadorCalendarDate, periodRange } from "@/lib/finance-periods";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Obtiene la tarifa por hora del usuario desde la BD
@@ -400,18 +404,13 @@ export async function getWeeklyStats(
       };
     }
 
-    // Calcular inicio y fin de la semana (lunes a domingo)
-    const today = new Date();
-    const dayOfWeek = today.getDay(); // 0 = Domingo, 1 = Lunes, etc.
-    const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-
-    const weekStart = new Date(today);
-    weekStart.setDate(today.getDate() - daysToMonday);
-    weekStart.setHours(0, 0, 0, 0);
-
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 6);
-    weekEnd.setHours(23, 59, 59, 999);
+    // Semana de lunes a domingo en el calendario de Ecuador
+    const today = ecuadorCalendarDate();
+    const daysToMonday = (today.getUTCDay() + 6) % 7;
+    const weekDays = Array.from({ length: 7 }, (_, index) =>
+      new Date(today.getTime() + (index - daysToMonday) * DAY_MS));
+    const weekStart = businessDayRange(new Date(weekDays[0].getTime() + DAY_MS / 2)).start;
+    const weekEnd = businessDayRange(new Date(weekDays[6].getTime() + DAY_MS / 2)).end;
 
     // Obtener todas las entradas completadas de la semana
     const entries = await db.timeEntry.findMany({
@@ -420,7 +419,7 @@ export async function getWeeklyStats(
         status: "COMPLETED",
         startTime: {
           gte: weekStart,
-          lte: weekEnd,
+          lt: weekEnd,
         },
       },
       select: {
@@ -435,18 +434,15 @@ export async function getWeeklyStats(
 
     // Inicializar todos los días de la semana con 0
     const dayNames = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(weekStart);
-      date.setDate(weekStart.getDate() + i);
-      const dateKey = date.toISOString().split("T")[0];
-      dailyMap.set(dateKey, { hours: 0, earnings: 0 });
+    for (const day of weekDays) {
+      dailyMap.set(day.toISOString().slice(0, 10), { hours: 0, earnings: 0 });
     }
 
     // Sumar las entradas por día
     entries.forEach((entry) => {
       if (!entry.duration || !entry.earnings) return;
 
-      const dateKey = entry.startTime.toISOString().split("T")[0];
+      const dateKey = ecuadorCalendarDate(entry.startTime).toISOString().slice(0, 10);
       const existing = dailyMap.get(dateKey) || { hours: 0, earnings: 0 };
       dailyMap.set(dateKey, {
         hours: existing.hours + entry.duration / 3600,
@@ -457,8 +453,7 @@ export async function getWeeklyStats(
     // Convertir a array ordenado
     const dailyStats = Array.from(dailyMap.entries())
       .map(([date, stats]) => {
-        const dateObj = new Date(date);
-        const dayIndex = dateObj.getDay();
+        const dayIndex = new Date(date).getUTCDay();
         const dayName = dayNames[dayIndex === 0 ? 6 : dayIndex - 1]; // Ajustar para que lunes = 0
         return {
           day: dayName,
@@ -514,12 +509,7 @@ export async function getMonthlySalary(
     }
 
     // Calcular inicio y fin del mes actual
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    monthStart.setHours(0, 0, 0, 0);
-
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    monthEnd.setHours(23, 59, 59, 999);
+    const { start: monthStart, end: monthEnd } = periodRange(currentPeriod());
 
     // Obtener todas las entradas completadas del mes
     const entries = await db.timeEntry.findMany({
@@ -528,7 +518,7 @@ export async function getMonthlySalary(
         status: "COMPLETED",
         startTime: {
           gte: monthStart,
-          lte: monthEnd,
+          lt: monthEnd,
         },
       },
       select: {

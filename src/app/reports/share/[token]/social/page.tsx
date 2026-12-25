@@ -3,6 +3,7 @@ import { getClientByShareToken } from "@/actions/client-actions";
 import { markReportAsViewed } from "@/actions/client-feedback-actions";
 import { buildSocialReportData } from "@/lib/reports/social-report-data";
 import { SocialReportBody } from "@/components/features/reports/social-report/social-report-body";
+import { currentPeriod } from "@/lib/finance-periods";
 
 interface SharedSocialReportPageProps {
   params: Promise<{ token: string }>;
@@ -29,9 +30,9 @@ export default async function SharedSocialReportPage({
   const client = clientResult.data;
   await markReportAsViewed(client.id, token);
 
-  const now = new Date();
-  const monthNum = month ? parseInt(month, 10) : now.getMonth() + 1;
-  const yearNum = year ? parseInt(year, 10) : now.getFullYear();
+  const current = currentPeriod();
+  const monthNum = month ? parseInt(month, 10) : current.month;
+  const yearNum = year ? parseInt(year, 10) : current.year;
 
   if (
     !Number.isInteger(monthNum) || monthNum < 1 || monthNum > 12 ||

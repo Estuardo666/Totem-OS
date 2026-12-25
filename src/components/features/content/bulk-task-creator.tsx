@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { createTasksBatch } from "@/actions/content-actions";
+import { formatBulkTaskDate, parseBulkTaskDate } from "@/lib/content-bulk-date";
 import type { ContentTaskType } from "@/types";
 import { CheckCircle } from "lucide-react";
 
@@ -49,122 +50,12 @@ const formatTypeLabel = (value?: string | null) => {
   return capitalizeFirst(lower);
 };
 
-const MONTH_LABELS: Record<string, number> = {
-  ene: 1,
-  enero: 1,
-  feb: 2,
-  febrero: 2,
-  mar: 3,
-  marzo: 3,
-  abr: 4,
-  abril: 4,
-  may: 5,
-  mayo: 5,
-  jun: 6,
-  junio: 6,
-  jul: 7,
-  julio: 7,
-  ago: 8,
-  agosto: 8,
-  sep: 9,
-  sept: 9,
-  set: 9,
-  setiembre: 9,
-  septiembre: 9,
-  oct: 10,
-  octubre: 10,
-  nov: 11,
-  noviembre: 11,
-  dic: 12,
-  diciembre: 12,
-};
-
 function normalize(value: string) {
   return value
     .normalize("NFD")
     .replace(DIACRITIC_REGEX, "")
     .toLowerCase()
     .trim();
-}
-
-function parseDate(input: string | undefined): { scheduled: Date | undefined; due: Date | undefined; error?: string } {
-  if (!input) {
-    return { scheduled: undefined, due: undefined, error: "Fecha faltante" };
-  }
-
-  const normalized = input
-    .normalize("NFD")
-    .replace(DIACRITIC_REGEX, "")
-    .toLowerCase()
-    .replace(/[.,]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  if (!normalized) {
-    return { scheduled: undefined, due: undefined, error: "Formato de fecha inválido" };
-  }
-
-  const currentYear = new Date().getFullYear();
-  const resolveYear = (yearStr?: string) => {
-    if (!yearStr) return currentYear;
-    const numericYear = Number(yearStr);
-    if (Number.isNaN(numericYear)) return undefined;
-    if (yearStr.length === 2) {
-      return Number(`20${yearStr.padStart(2, "0")}`);
-    }
-    return numericYear;
-  };
-
-  const buildResult = (day: number, month: number, yearStr?: string) => {
-    const year = resolveYear(yearStr);
-    if (!year) {
-      return { scheduled: undefined, due: undefined, error: "Año inválido" };
-    }
-    if (day < 1 || day > 31 || month < 1 || month > 12) {
-      return { scheduled: undefined, due: undefined, error: "Fecha fuera de rango" };
-    }
-
-    const scheduled = new Date(year, month - 1, day, 20, 0, 0, 0);
-    if (
-      Number.isNaN(scheduled.getTime()) ||
-      scheduled.getDate() !== day ||
-      scheduled.getMonth() !== month - 1 ||
-      scheduled.getFullYear() !== year
-    ) {
-      return { scheduled: undefined, due: undefined, error: "Fecha inválida" };
-    }
-
-    const due = new Date(scheduled.getTime() - 24 * 60 * 60 * 1000);
-    return { scheduled, due };
-  };
-
-  const numericMatch = normalized.match(/^(\d{1,2})[\/\-\s](\d{1,2})(?:[\/\-\s](\d{2,4}))?$/);
-  if (numericMatch) {
-    const [, dayStr, monthStr, yearStr] = numericMatch;
-    return buildResult(Number(dayStr), Number(monthStr), yearStr);
-  }
-
-  const dayMonthWordMatch = normalized.match(/^(\d{1,2})\s*(?:de\s+)?([a-z]+)(?:\s*(?:de)?\s*(\d{2,4}))?$/);
-  if (dayMonthWordMatch) {
-    const [, dayStr, monthLabel, yearStr] = dayMonthWordMatch;
-    const month = MONTH_LABELS[monthLabel];
-    if (!month) {
-      return { scheduled: undefined, due: undefined, error: "Mes inválido" };
-    }
-    return buildResult(Number(dayStr), month, yearStr);
-  }
-
-  const monthDayWordMatch = normalized.match(/^([a-z]+)\s*(\d{1,2})(?:\s*(?:de)?\s*(\d{2,4}))?$/);
-  if (monthDayWordMatch) {
-    const [, monthLabel, dayStr, yearStr] = monthDayWordMatch;
-    const month = MONTH_LABELS[monthLabel];
-    if (!month) {
-      return { scheduled: undefined, due: undefined, error: "Mes inválido" };
-    }
-    return buildResult(Number(dayStr), month, yearStr);
-  }
-
-  return { scheduled: undefined, due: undefined, error: "Formato de fecha inválido" };
 }
 
 export function BulkTaskCreator({ clients, variant = "card", showHeader = true, onSuccess }: BulkTaskCreatorProps) {
@@ -244,7 +135,7 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
       const type = normalizedType ? TYPE_LABELS[normalizedType] : undefined;
 
       const title = titlePart?.trim();
-      const { scheduled, due, error: dateError } = parseDate(datePart?.trim());
+      const { scheduled, due, error: dateError } = parseBulkTaskDate(datePart?.trim());
 
       const errors: string[] = [];
       if (!client) errors.push("Cliente no encontrado");
@@ -412,7 +303,7 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
                     <p className="text-sm font-semibold text-foreground truncate">{capitalizeFirst(row.title) ?? "-"}</p>
                     <p className="text-xs text-muted-foreground">
                       {row.scheduledAt
-                        ? row.scheduledAt.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "numeric" })
+                        ? formatBulkTaskDate(row.scheduledAt)
                         : "-"}
                     </p>
                   </div>

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { buildSocialReportData } from "@/lib/reports/social-report-data";
 import { SocialReportBody } from "@/components/features/reports/social-report/social-report-body";
+import { currentPeriod } from "@/lib/finance-periods";
 
 interface SocialReportPageProps {
   params: Promise<{ id: string }>;
@@ -23,9 +24,9 @@ export default async function SocialReportPage({
   const { month, year } = await searchParams;
 
   // Por defecto, el mes en curso.
-  const now = new Date();
-  const monthNum = month ? parseInt(month, 10) : now.getMonth() + 1;
-  const yearNum = year ? parseInt(year, 10) : now.getFullYear();
+  const current = currentPeriod();
+  const monthNum = month ? parseInt(month, 10) : current.month;
+  const yearNum = year ? parseInt(year, 10) : current.year;
 
   if (
     !Number.isInteger(monthNum) || monthNum < 1 || monthNum > 12 ||

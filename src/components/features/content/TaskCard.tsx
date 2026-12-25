@@ -5,7 +5,7 @@ import { resolveRoleCode } from "@/lib/roles";
 import { canEditAssignedTask } from "@/lib/access-policy";
 import { countsTowardTeamLateness } from "@/lib/content-task-lateness";
 
-import { format, isBefore, isToday, startOfDay } from "date-fns";
+import { format, isBefore, isThisYear, isToday, startOfDay } from "date-fns";
 import { Video, Image as ImageIconLucide, Camera, ImageIcon, CheckCircle2, AlertCircle, CalendarDays } from "lucide-react";
 import {
   Draggable,
@@ -235,7 +235,7 @@ export function TaskCard({ task, index, onCardClick, onOptimisticStatusChange, i
                         <CalendarDays className="h-3 w-3 shrink-0" aria-hidden />
                         {displayDate ? (
                           <span className="truncate">
-                            {format(new Date(displayDate), "dd MMM")}
+                            {format(new Date(displayDate), isThisYear(new Date(displayDate)) ? "dd MMM" : "dd MMM yyyy")}
                           </span>
                         ) : (
                           <span className="text-xs text-muted-foreground">

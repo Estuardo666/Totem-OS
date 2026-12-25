@@ -3,7 +3,7 @@
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import type { ApiResponse } from "@/types";
-import { endOfMonth, startOfMonth } from "date-fns";
+import { currentPeriod, instantWhere, periodRange } from "@/lib/finance-periods";
 
 export type CurrentMonthTaskSummary = {
   totalTasks: number;
@@ -15,41 +15,31 @@ export type CurrentMonthTaskSummary = {
   publishedStoryCount: number;
 };
 
-const currentMonthTaskWhere = (currentMonthStart: Date, currentMonthEnd: Date) => ({
+type MonthWhere = ReturnType<typeof instantWhere>;
+
+const currentMonthTaskWhere = (currentMonth: MonthWhere) => ({
   status: {
     notIn: ["PAUSED", "CANCELLED", "REJECTED"],
   },
   OR: [
     {
-      scheduledAt: {
-        gte: currentMonthStart,
-        lte: currentMonthEnd,
-      },
+      scheduledAt: currentMonth,
     },
     {
       scheduledAt: null,
-      dueDate: {
-        gte: currentMonthStart,
-        lte: currentMonthEnd,
-      },
+      dueDate: currentMonth,
     },
     {
       scheduledAt: null,
       dueDate: null,
-      createdAt: {
-        gte: currentMonthStart,
-        lte: currentMonthEnd,
-      },
+      createdAt: currentMonth,
     },
   ],
 });
 
-const publishedThisMonthWhere = (currentMonthStart: Date, currentMonthEnd: Date) => ({
+const publishedThisMonthWhere = (currentMonth: MonthWhere) => ({
   status: "PUBLISHED" as const,
-  publishedAt: {
-    gte: currentMonthStart,
-    lte: currentMonthEnd,
-  },
+  publishedAt: currentMonth,
 });
 
 export async function getCurrentMonthTaskSummary(): Promise<ApiResponse<CurrentMonthTaskSummary>> {
@@ -64,44 +54,42 @@ export async function getCurrentMonthTaskSummary(): Promise<ApiResponse<CurrentM
   }
 
   try {
-    const now = new Date();
-    const currentMonthStart = startOfMonth(now);
-    const currentMonthEnd = endOfMonth(now);
+    const currentMonth = instantWhere(periodRange(currentPeriod()));
 
     const [totalTasks, publishedTasks, reelsCount, flyerCount, publishedReelsCount, publishedFlyerCount, publishedStoryCount] = await Promise.all([
       db.contentTask.count({
-        where: currentMonthTaskWhere(currentMonthStart, currentMonthEnd),
+        where: currentMonthTaskWhere(currentMonth),
       }),
       db.contentTask.count({
-        where: publishedThisMonthWhere(currentMonthStart, currentMonthEnd),
+        where: publishedThisMonthWhere(currentMonth),
       }),
       db.contentTask.count({
         where: {
-          ...currentMonthTaskWhere(currentMonthStart, currentMonthEnd),
+          ...currentMonthTaskWhere(currentMonth),
           type: "REEL",
         },
       }),
       db.contentTask.count({
         where: {
-          ...currentMonthTaskWhere(currentMonthStart, currentMonthEnd),
+          ...currentMonthTaskWhere(currentMonth),
           type: "FLYER",
         },
       }),
       db.contentTask.count({
         where: {
-          ...publishedThisMonthWhere(currentMonthStart, currentMonthEnd),
+          ...publishedThisMonthWhere(currentMonth),
           type: "REEL",
         },
       }),
       db.contentTask.count({
         where: {
-          ...publishedThisMonthWhere(currentMonthStart, currentMonthEnd),
+          ...publishedThisMonthWhere(currentMonth),
           type: "FLYER",
         },
       }),
       db.contentTask.count({
         where: {
-          ...publishedThisMonthWhere(currentMonthStart, currentMonthEnd),
+          ...publishedThisMonthWhere(currentMonth),
           type: "STORY",
         },
       }),

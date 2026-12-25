@@ -15,6 +15,7 @@ import { runClientSync } from "@/lib/meta/sync-orchestrator";
 import type { SyncOptions, SyncSummary } from "@/lib/meta/sync-types";
 import { buildClientAnalytics, type ClientAnalytics } from "@/lib/metrics/analytics-data";
 import { buildAgencyAnalytics, type AgencyAnalytics } from "@/lib/metrics/agency-analytics-data";
+import { currentPeriod, periodRange } from "@/lib/finance-periods";
 
 /**
  * Calcula el Engagement Rate para Meta (Instagram/Facebook)
@@ -581,7 +582,7 @@ export async function getClientRecentTasksWithMetrics(
  */
 export async function getClientAnnualMetrics(
   clientId: string,
-  year: number = new Date().getFullYear()
+  year: number = currentPeriod().year
 ): Promise<ApiResponse<Array<{
   id: string;
   title: string;
@@ -609,8 +610,8 @@ export async function getClientAnnualMetrics(
 }>>> {
   try {
     await requireAdmin();
-    const yearStart = new Date(year, 0, 1);
-    const yearEnd = new Date(year, 11, 31, 23, 59, 59, 999);
+    const yearStart = periodRange({ year, month: 1 }).start;
+    const yearEnd = periodRange({ year: year + 1, month: 1 }).start;
 
     const tasks = await db.contentTask.findMany({
       where: {
@@ -618,7 +619,7 @@ export async function getClientAnnualMetrics(
         status: "PUBLISHED",
         publishedAt: {
           gte: yearStart,
-          lte: yearEnd,
+          lt: yearEnd,
         },
       },
       include: {
