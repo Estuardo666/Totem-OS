@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createMonthlyPaymentTransactions } from "@/lib/finance-logic";
 import { autoContributeFromClose } from "@/lib/finance-emergency-fund-service";
+import { currentPeriod } from "@/lib/finance-periods";
 import { isAuthorizedCron, isAuthorizedCronSecretHeader } from "@/lib/cron-auth";
 
 /**
@@ -22,9 +23,7 @@ export async function POST(request: NextRequest) {
     // Auto-contribute to emergency fund if enabled
     let fundResult = null;
     try {
-      const now = new Date();
-      const currentYear = now.getFullYear();
-      const currentMonth = now.getMonth() + 1;
+      const { year: currentYear, month: currentMonth } = currentPeriod();
 
       const { getProfitPreview } = await import("@/lib/finance-profit-service");
       const preview = await getProfitPreview(currentYear, currentMonth);

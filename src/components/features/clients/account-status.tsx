@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { format } from "date-fns";
+import { formatCalendarDay } from "@/lib/finance-periods";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -116,7 +116,7 @@ export function AccountStatus({ clientId }: AccountStatusProps) {
                             {debt.description}
                           </TableCell>
                           <TableCell className="text-muted-foreground">
-                            {format(new Date(debt.date), "dd/MM/yyyy")}
+                            {formatCalendarDay(new Date(debt.date))}
                           </TableCell>
                           <TableCell>
                             {debt.daysOverdue > 0 ? (
@@ -190,7 +190,7 @@ export function AccountStatus({ clientId }: AccountStatusProps) {
                           {payment.description}
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {format(new Date(payment.date), "dd/MM/yyyy")}
+                          {formatCalendarDay(new Date(payment.date))}
                         </TableCell>
                         <TableCell className="text-right font-semibold text-green-600">
                           {formatCurrency(payment.amount)}

@@ -15,6 +15,8 @@ import type { FinancialStats } from "@/lib/finance-reporting-service";
 import type { StrategicClientAnalyticsPlan } from "@/actions/finance-actions";
 import type { AnalyticsPredictionPoint, FinanceAiAnalyticsViewModel } from "@/types/ai-analytics";
 import { formatCurrencyWhole } from "@/lib/currency-format";
+import { calendarDay, calendarDaysBetween, comparePeriods, currentPeriod, daysInPeriod, ecuadorCalendarDate } from "@/lib/finance-periods";
+import { firstBillingPeriod } from "@/lib/finance-recurring";
 
 interface FinanceAiAnalyticsDashboardProps {
   stats: FinancialStats;
@@ -40,10 +42,11 @@ function buildFallbackPredictions(stats: FinancialStats): AnalyticsPredictionPoi
 
 function buildViewModel(stats: FinancialStats, clientPlans: StrategicClientAnalyticsPlan[], aiData?: PredictionApiResponse): FinanceAiAnalyticsViewModel {
   const today = new Date();
-  const currentMonth = today.getMonth();
-  const currentYear = today.getFullYear();
-  const currentDay = today.getDate();
-  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const period = currentPeriod(today);
+  const currentDay = calendarDay(ecuadorCalendarDate(today)).day;
+  const daysInMonth = daysInPeriod(period);
+  // Una factura vence cuando su día de vencimiento ya terminó en Ecuador.
+  const daysPastDue = (dueDate: Date) => calendarDaysBetween(dueDate, ecuadorCalendarDate(today));
   const monthProgressRatio = daysInMonth > 0 ? currentDay / daysInMonth : 0;
   const marginPercent = stats.totalIncome > 0 ? (stats.netProfit / stats.totalIncome) * 100 : 0;
   const totalPlanValue = clientPlans.reduce((sum, plan) => sum + (plan.monthlyRate ?? 0), 0);
@@ -51,7 +54,7 @@ function buildViewModel(stats: FinancialStats, clientPlans: StrategicClientAnaly
     const pendingInvoices = plan.invoices.filter((invoice) => {
       if (invoice.status === "OVERDUE") return true;
       if (invoice.status !== "PENDING") return false;
-      return invoice.dueDate ? invoice.dueDate.getTime() < today.getTime() : true;
+      return invoice.dueDate ? daysPastDue(invoice.dueDate) > 0 : true;
     });
     return sum + pendingInvoices.reduce((invoiceSum, invoice) => invoiceSum + invoice.amount, 0);
   }, 0);
@@ -108,20 +111,20 @@ function buildViewModel(stats: FinancialStats, clientPlans: StrategicClientAnaly
       const pendingInvoices = plan.invoices.filter((invoice) => {
         if (invoice.status === "OVERDUE") return true;
         if (invoice.status !== "PENDING") return false;
-        return invoice.dueDate ? invoice.dueDate.getTime() < today.getTime() : true;
+        return invoice.dueDate ? daysPastDue(invoice.dueDate) > 0 : true;
       });
       const overdueInvoices = pendingInvoices.filter((invoice) => {
         if (invoice.status === "OVERDUE") return true;
-        return invoice.dueDate ? invoice.dueDate.getTime() < today.getTime() : false;
+        return invoice.dueDate ? daysPastDue(invoice.dueDate) > 0 : false;
       });
       // La Server Action ya limita las facturas PAID al mes vigente.
       const paidInvoicesThisMonth = plan.invoices.filter((invoice) => invoice.status === "PAID");
       const clientPending = pendingInvoices.reduce((sum, invoice) => sum + invoice.amount, 0);
-      const scheduledPaymentDay = plan.paymentDay ?? 10;
+      const scheduledPaymentDay = Math.min(plan.paymentDay ?? 10, daysInMonth);
       const billingStarted = !plan.billingStartDate
-        || plan.billingStartDate.getTime() <= today.getTime();
+        || comparePeriods(firstBillingPeriod(plan.billingStartDate, scheduledPaymentDay), period) <= 0;
       const shouldHavePaidThisMonth = billingStarted
-        && today.getDate() >= scheduledPaymentDay
+        && currentDay >= scheduledPaymentDay
         && planValue > 0;
       const missingMonthlyPayment = shouldHavePaidThisMonth
         && paidInvoicesThisMonth.length === 0
@@ -134,9 +137,7 @@ function buildViewModel(stats: FinancialStats, clientPlans: StrategicClientAnaly
       const overdueAmount = overdueInvoices.reduce((sum, invoice) => sum + invoice.amount, 0);
       const maxDaysOverdue = overdueInvoices.reduce((maxDays, invoice) => {
         if (!invoice.dueDate) return maxDays;
-        const diffInMs = today.getTime() - invoice.dueDate.getTime();
-        const diffInDays = Math.max(Math.ceil(diffInMs / (1000 * 60 * 60 * 24)), 1);
-        return Math.max(maxDays, diffInDays);
+        return Math.max(maxDays, daysPastDue(invoice.dueDate), 1);
       }, 0);
       const loadReason = usagePercent >= 120
         ? `Este mes ya se publicaron o completaron ${completedUnits} entregables frente a ${planUnits} planificados, por eso la carga va en ${usagePercent}%.`

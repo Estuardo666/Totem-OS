@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/use-toast";
 import { formatCurrency } from "@/lib/currency-format";
+import { currentPeriod } from "@/lib/finance-periods";
 
 interface EmergencyContributionFormProps {
   currentBalance: number;
@@ -34,9 +35,9 @@ export function EmergencyContributionForm({
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
 
-  const now = new Date();
-  const [month, setMonth] = useState(String(now.getMonth() + 1));
-  const [year, setYear] = useState(String(now.getFullYear()));
+  const now = currentPeriod();
+  const [month, setMonth] = useState(String(now.month));
+  const [year, setYear] = useState(String(now.year));
 
   const parsedAmount = parseFloat(amount);
   const nuevoSaldo =

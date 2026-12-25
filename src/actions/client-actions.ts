@@ -13,12 +13,18 @@ import {
   deleteCredentialGroupSchema,
   updateClientSchema,
 } from "@/schemas/client";
+import {
+  calendarDateWhere,
+  currentPeriod,
+  daysInPeriod,
+  instantWhere,
+  periodKey,
+  periodRange,
+  shiftPeriod,
+} from "@/lib/finance-periods";
+import { firstBillingPeriod, periodsBetween } from "@/lib/finance-recurring";
 import type { ApiResponse } from "@/types";
 import type { Prisma, Client, Credential, ContentTask, BrandAsset, TaskMetrics } from "@prisma/client";
-
-function getPeriodKey(year: number, month: number): string {
-  return `${year}-${String(month).padStart(2, "0")}`;
-}
 
 type ClientBillingExceptionRecord = {
   id: string;
@@ -58,7 +64,13 @@ async function listClientBillingExceptions(
   }
 }
 
-async function freezePaidRecurringPeriodsBeforeRateChange(
+/**
+ * Antes de cambiar la tarifa, fija la anterior en las mensualidades que ya se
+ * generaron con ella: todas las de meses pasados, pagadas o no, y la del mes en
+ * curso si ya está pagada. Sin esto, subir la tarifa en enero encarecía también
+ * la deuda de diciembre. No toca meses con cierre ni con excepción propia.
+ */
+async function freezeRecurringPeriodsBeforeRateChange(
   tx: Prisma.TransactionClient,
   input: {
     clientId: string;
@@ -66,117 +78,57 @@ async function freezePaidRecurringPeriodsBeforeRateChange(
     nextMonthlyRate: number;
   }
 ): Promise<void> {
-  if (input.previousMonthlyRate <= 0 || input.previousMonthlyRate === input.nextMonthlyRate) {
+  const { clientId, previousMonthlyRate, nextMonthlyRate } = input;
+  if (previousMonthlyRate <= 0 || previousMonthlyRate === nextMonthlyRate) {
     return;
   }
 
-  const now = new Date();
-  const currentMonthEnd = new Date(
-    now.getFullYear(),
-    now.getMonth() + 1,
-    0,
-    23,
-    59,
-    59,
-    999
-  );
+  const current = currentPeriod();
+  const range = periodRange(current);
+  const client = await tx.client.findUniqueOrThrow({
+    where: { id: clientId },
+    select: { paymentDay: true, billingStartDate: true, createdAt: true },
+  });
+  if (!client.paymentDay) return;
 
-  const [paidInvoices, paidTransactions, existingExceptions] = await Promise.all([
+  const [invoices, transactions, exceptions, closures] = await Promise.all([
     tx.invoice.findMany({
-      where: {
-        clientId: input.clientId,
-        status: "PAID",
-        generatedAt: { lte: currentMonthEnd },
-      },
-      select: {
-        amount: true,
-        generatedAt: true,
-      },
+      where: { clientId, status: "PAID", ...calendarDateWhere("generatedAt", range) },
+      select: { amount: true },
     }),
     tx.transaction.findMany({
       where: {
         type: "INCOME",
         status: "PAID",
-        createdAt: { lte: currentMonthEnd },
-        OR: [
-          { relatedClientId: input.clientId },
-          { clientId: input.clientId },
-        ],
+        createdAt: instantWhere(range),
+        OR: [{ relatedClientId: clientId }, { clientId }],
       },
-      select: {
-        amount: true,
-        createdAt: true,
-      },
+      select: { amount: true },
     }),
-    tx.$queryRaw<Array<{ year: number; month: number; type: string }>>`
-      SELECT year, month, type
-      FROM "ClientBillingException"
-      WHERE "clientId" = ${input.clientId}
-        AND (
-          year < ${now.getFullYear()}
-          OR (
-            year = ${now.getFullYear()}
-            AND month <= ${now.getMonth() + 1}
-          )
-        )
-    `,
+    tx.clientBillingException.findMany({ where: { clientId }, select: { year: true, month: true } }),
+    tx.clientMonthlyClosure.findMany({ where: { clientId }, select: { year: true, month: true } }),
   ]);
 
-  const paidAmountsByPeriod = new Map<string, number>();
+  const paidThisMonth = [...invoices, ...transactions].reduce((sum, row) => sum + row.amount, 0);
+  const lastPeriod = paidThisMonth >= previousMonthlyRate ? current : shiftPeriod(current, -1);
+  const decided = new Set([...exceptions, ...closures].map(periodKey));
+  const periods = periodsBetween(
+    firstBillingPeriod(client.billingStartDate ?? client.createdAt, client.paymentDay),
+    lastPeriod
+  ).filter((period) => !decided.has(periodKey(period)));
 
-  for (const invoice of paidInvoices) {
-    const date = new Date(invoice.generatedAt);
-    const key = getPeriodKey(date.getFullYear(), date.getMonth() + 1);
-    paidAmountsByPeriod.set(key, (paidAmountsByPeriod.get(key) ?? 0) + invoice.amount);
-  }
-
-  for (const transaction of paidTransactions) {
-    const date = new Date(transaction.createdAt);
-    const key = getPeriodKey(date.getFullYear(), date.getMonth() + 1);
-    paidAmountsByPeriod.set(key, (paidAmountsByPeriod.get(key) ?? 0) + transaction.amount);
-  }
-
-  const protectedPeriods = new Set(
-    existingExceptions.map((exception) => getPeriodKey(exception.year, exception.month))
-  );
-
-  for (const [key, paidAmount] of paidAmountsByPeriod.entries()) {
-    if (paidAmount < input.previousMonthlyRate || protectedPeriods.has(key)) {
-      continue;
-    }
-
-    const [yearStr, monthStr] = key.split("-");
-    const year = Number(yearStr);
-    const month = Number(monthStr);
-
-    await tx.$executeRaw`
-      INSERT INTO "ClientBillingException" (
-        "id",
-        "clientId",
-        "month",
-        "year",
-        "type",
-        "overrideAmount",
-        "reason",
-        "notes",
-        "createdAt",
-        "updatedAt"
-      )
-      VALUES (
-        ${randomUUID()},
-        ${input.clientId},
-        ${month},
-        ${year},
-        'OVERRIDE_AMOUNT',
-        ${input.previousMonthlyRate},
-        'Fee congelado por cambio de tarifa',
-        ${`Se preserva el fee previo de ${input.previousMonthlyRate} antes de cambiarlo a ${input.nextMonthlyRate}.`},
-        NOW(),
-        NOW()
-      )
-      ON CONFLICT ("clientId", month, year) DO NOTHING
-    `;
-  }
+  await tx.clientBillingException.createMany({
+    data: periods.map(({ year, month }) => ({
+      clientId,
+      year,
+      month,
+      type: "OVERRIDE_AMOUNT",
+      overrideAmount: previousMonthlyRate,
+      reason: "Fee congelado por cambio de tarifa",
+      notes: `Se preserva el fee previo de ${previousMonthlyRate} antes de cambiarlo a ${nextMonthlyRate}.`,
+    })),
+    skipDuplicates: true,
+  });
 }
 
 export async function getClientBillingExceptions(
@@ -455,7 +407,7 @@ export async function updateClient(
         validatedData.monthlyRate !== undefined &&
         validatedData.monthlyRate !== existingClient.monthlyRate
       ) {
-        await freezePaidRecurringPeriodsBeforeRateChange(tx, {
+        await freezeRecurringPeriodsBeforeRateChange(tx, {
           clientId: id,
           previousMonthlyRate: existingClient.monthlyRate,
           nextMonthlyRate: validatedData.monthlyRate,
@@ -639,10 +591,8 @@ export async function getClients(): Promise<ApiResponse<Array<
       return { success: false, error: "No autenticado" };
     }
 
-    const { startOfMonth, endOfMonth } = await import("date-fns");
     const now = new Date();
-    const currentMonthStart = startOfMonth(now);
-    const currentMonthEnd = endOfMonth(now);
+    const { start: currentMonthStart, end: currentMonthEnd } = periodRange(currentPeriod(now));
 
     const clients = await db.client.findMany({
       where: clientScope(actor),
@@ -715,7 +665,7 @@ export async function getClients(): Promise<ApiResponse<Array<
         const taskDate = task.publishedAt || task.dueDate;
         if (!taskDate) return false;
         const date = new Date(taskDate);
-        return date >= currentMonthStart && date <= currentMonthEnd;
+        return date >= currentMonthStart && date < currentMonthEnd;
       });
 
       // 1. Último posteo: fecha más reciente de tareas PUBLISHED (de cualquier fecha)
@@ -951,22 +901,17 @@ export async function getClientReportData(
     if (!client) return { success: false, error: "Cliente no encontrado" };
 
     // Determinar mes y año (por defecto mes actual)
-    const now = new Date();
-    const reportMonth = month ?? now.getMonth();
-    const reportYear = year ?? now.getFullYear();
-
-    // Calcular rango de fechas del mes
-    const monthStart = new Date(reportYear, reportMonth, 1);
-    const monthEnd = new Date(reportYear, reportMonth + 1, 0, 23, 59, 59, 999);
+    const current = currentPeriod();
+    const reportMonth = month ?? current.month - 1;
+    const reportYear = year ?? current.year;
+    const reportPeriod = { year: reportYear, month: reportMonth + 1 };
+    const range = periodRange(reportPeriod);
 
     // Obtener tareas del mes (completadas y publicadas)
     const tasks = await db.contentTask.findMany({
       where: {
         clientId,
-        publishedAt: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        publishedAt: instantWhere(range),
       },
       orderBy: {
         publishedAt: "desc",
@@ -981,10 +926,7 @@ export async function getClientReportData(
     const invoice = await db.invoice.findFirst({
       where: {
         clientId,
-        generatedAt: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        ...calendarDateWhere("generatedAt", range),
       },
       orderBy: {
         generatedAt: "desc",
@@ -995,10 +937,7 @@ export async function getClientReportData(
     const expenses = await db.expense.findMany({
       where: {
         clientId,
-        date: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        ...calendarDateWhere("date", range),
         reimbursed: false, // Solo gastos pendientes de reembolso
       },
       orderBy: {
@@ -1012,10 +951,7 @@ export async function getClientReportData(
         type: "EXPENSE",
         status: "PENDING", // Solo gastos pendientes
         relatedClientId: clientId,
-        createdAt: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        createdAt: instantWhere(range),
       },
       orderBy: {
         createdAt: "desc",
@@ -1024,19 +960,14 @@ export async function getClientReportData(
 
     // Calcular esfuerzo semanal
     const weeklyEffort: Array<{ week: string; weekNumber: number; tasksCount: number }> = [];
-    const weeksInMonth = Math.ceil((monthEnd.getDate() - monthStart.getDate() + 1) / 7);
-    
-    for (let week = 0; week < weeksInMonth; week++) {
-      const weekStart = new Date(monthStart);
-      weekStart.setDate(weekStart.getDate() + week * 7);
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekEnd.getDate() + 6);
-      if (weekEnd > monthEnd) weekEnd.setTime(monthEnd.getTime());
+    const weeksInMonth = Math.ceil(daysInPeriod(reportPeriod) / 7);
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
 
+    for (let week = 0; week < weeksInMonth; week++) {
+      const weekStart = range.start.getTime() + week * weekMs;
       const weekTasks = tasks.filter((task) => {
-        if (!task.publishedAt) return false;
-        const taskDate = new Date(task.publishedAt);
-        return taskDate >= weekStart && taskDate <= weekEnd;
+        const publishedAt = task.publishedAt?.getTime();
+        return publishedAt !== undefined && publishedAt >= weekStart && publishedAt < weekStart + weekMs;
       });
 
       const weekNumber = week + 1;

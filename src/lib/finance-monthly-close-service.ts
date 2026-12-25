@@ -3,6 +3,7 @@
 import { db } from "./db.ts";
 import { clientMonthlyClosureSchema } from "../schemas/finance.ts";
 import type { ApiResponse } from "../types/index.ts";
+import { calendarDateWhere, instantWhere, periodKey, periodLabel, periodRange } from "./finance-periods.ts";
 
 export type MonthlyClosureAccrualStatus = "FULL" | "PARTIAL" | "NONE";
 export type MonthlyClosureRecommendation = "FULL" | "PARTIAL" | "NONE";
@@ -78,23 +79,6 @@ type ClientForRecommendation = {
   monthlyReels: number;
   monthlyFlyers: number;
 };
-
-function buildPeriodValue(year: number, month: number) {
-  return `${year}-${String(month).padStart(2, "0")}`;
-}
-
-function buildPeriodLabel(year: number, month: number) {
-  return new Intl.DateTimeFormat("es-ES", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(year, month - 1, 1));
-}
-
-function getPeriodRange(year: number, month: number) {
-  const monthStart = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const monthEnd = new Date(year, month, 0, 23, 59, 59, 999);
-  return { monthStart, monthEnd };
-}
 
 function createEmptyEvidence(): MonthlyClosureEvidenceSummary {
   return {
@@ -172,7 +156,7 @@ async function collectEvidenceByClient(clientIds: string[], year: number, month:
     return evidenceMap;
   }
 
-  const { monthStart, monthEnd } = getPeriodRange(year, month);
+  const range = periodRange({ year, month });
 
   const [tasks, shoots, timeEntries] = await Promise.all([
     db.contentTask.findMany({
@@ -181,17 +165,11 @@ async function collectEvidenceByClient(clientIds: string[], year: number, month:
         OR: [
           {
             status: "PUBLISHED",
-            publishedAt: {
-              gte: monthStart,
-              lte: monthEnd,
-            },
+            publishedAt: instantWhere(range),
           },
           {
             status: { in: ["APPROVED", "CLIENT_APPROVED"] },
-            updatedAt: {
-              gte: monthStart,
-              lte: monthEnd,
-            },
+            updatedAt: instantWhere(range),
           },
         ],
       },
@@ -205,10 +183,7 @@ async function collectEvidenceByClient(clientIds: string[], year: number, month:
       where: {
         clientId: { in: clientIds },
         status: "COMPLETED",
-        endTime: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        endTime: instantWhere(range),
       },
       select: {
         clientId: true,
@@ -218,10 +193,7 @@ async function collectEvidenceByClient(clientIds: string[], year: number, month:
       where: {
         clientId: { in: clientIds },
         status: { in: ["COMPLETED", "MANUAL"] },
-        startTime: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        startTime: instantWhere(range),
       },
       select: {
         clientId: true,
@@ -275,17 +247,14 @@ async function collectPaidAmountsByClient(clientIds: string[], year: number, mon
     return paidMap;
   }
 
-  const { monthStart, monthEnd } = getPeriodRange(year, month);
+  const range = periodRange({ year, month });
 
   const [invoices, transactions] = await Promise.all([
     db.invoice.findMany({
       where: {
         clientId: { in: clientIds },
         status: "PAID",
-        generatedAt: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        ...calendarDateWhere("generatedAt", range),
       },
       select: {
         clientId: true,
@@ -296,10 +265,7 @@ async function collectPaidAmountsByClient(clientIds: string[], year: number, mon
       where: {
         type: "INCOME",
         status: "PAID",
-        createdAt: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        createdAt: instantWhere(range),
         OR: [
           { relatedClientId: { in: clientIds } },
           { clientId: { in: clientIds } },
@@ -463,8 +429,8 @@ export async function getClientMonthlyClosuresFromDb(
         period: {
           year,
           month,
-          value: buildPeriodValue(year, month),
-          label: buildPeriodLabel(year, month),
+          value: periodKey({ year, month }),
+          label: periodLabel({ year, month }),
         },
         items,
       },

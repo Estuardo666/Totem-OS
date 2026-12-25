@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign, Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/currency-format";
+import { toCalendarDate } from "@/lib/finance-periods";
 
 interface FinancialSummaryProps {
   financial: {
@@ -112,8 +113,9 @@ export function FinancialSummary({
               {financial.currentMonthInvoice.dueDate && (
                 <p className="text-xs text-muted-foreground mt-1">
                   Vencimiento:{" "}
-                  {new Date(financial.currentMonthInvoice.dueDate).toLocaleDateString(
-                    "es-ES"
+                  {toCalendarDate(new Date(financial.currentMonthInvoice.dueDate)).toLocaleDateString(
+                    "es-ES",
+                    { timeZone: "UTC" }
                   )}
                 </p>
               )}
@@ -152,9 +154,10 @@ export function FinancialSummary({
                   </div>
                   <div className="flex items-center gap-4">
                     <span className="text-xs text-muted-foreground">
-                      {new Date(expense.date).toLocaleDateString("es-ES", {
+                      {toCalendarDate(new Date(expense.date)).toLocaleDateString("es-ES", {
                         day: "2-digit",
                         month: "short",
+                        timeZone: "UTC",
                       })}
                     </span>
                     <span className="font-medium text-red-600">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, Fragment } from "react";
-import { format } from "date-fns";
+import { formatCalendarDay } from "@/lib/finance-periods";
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown } from "lucide-react";
 import {
   Table,
@@ -218,7 +218,7 @@ export function ExpensesClientTable({ data, expenses }: ExpensesClientTableProps
                                   return (
                                     <TableRow key={exp.id}>
                                       <TableCell className="text-muted-foreground">
-                                        {format(new Date(exp.date), "dd/MM/yyyy")}
+                                        {formatCalendarDay(new Date(exp.date))}
                                       </TableCell>
                                       <TableCell className="font-medium">{exp.description}</TableCell>
                                       <TableCell>

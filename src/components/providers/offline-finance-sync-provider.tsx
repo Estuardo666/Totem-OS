@@ -36,7 +36,7 @@ async function executeQueueItem(item: FinanceOfflineQueueItem): Promise<SyncResu
     case "MARK_INVOICE_PAID":
       return markInvoiceAsPaid(item.payload.invoiceId, item.payload.paidAt);
     case "MARK_TRANSACTION_PAID":
-      return markTransactionAsPaid(item.payload.transactionId);
+      return markTransactionAsPaid(item.payload.transactionId, item.payload.paidAt);
     case "MARK_RECURRING_PAID":
       return markRecurringAsPaid(item.payload.recurringId, item.payload.amount, {
         paidAt: item.payload.paidAt,

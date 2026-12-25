@@ -16,9 +16,10 @@ import type { CanonicalRole } from "@/lib/roles";
 import { createExpenseSchema, createTransactionSchema } from "@/schemas/finance";
 import { createContentTaskSchema } from "@/schemas/content";
 import { getMonthlyFinancialSummaryFromDb } from "@/lib/finance-monthly-summary-service";
+import { calendarDateWhere, toCalendarDate } from "@/lib/finance-periods";
 import { financialResponseData } from "./finance-response";
 import { createDraftToken, type DraftAction } from "./drafts";
-import { buildAnalysisTools } from "./analysis-tools";
+import { buildAnalysisTools, monthRange } from "./analysis-tools";
 import { buildMetaTools } from "./meta-tools";
 import { fuzzyMatch } from "./fuzzy";
 import { getWhatsAppConfig, getWhatsAppStatus } from "@/lib/whatsapp";
@@ -41,25 +42,13 @@ const OPEN_TASK_STATUSES = TASK_STATUSES.filter(
 );
 
 const round = (n: number) => Math.round(n * 100) / 100;
-const isoDay = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+/** Día en Ecuador: algo programado el 31 a las 20:00 no es "del 1". */
+const isoDay = (d: Date | null | undefined) => (d ? toCalendarDate(d).toISOString().slice(0, 10) : null);
 const monthSchema = z
   .string()
   .regex(/^\d{4}-\d{2}$/)
   .optional()
   .describe("Mes en formato YYYY-MM. Por defecto el mes en curso.");
-
-/** Rango [inicio, fin) de un mes YYYY-MM en hora de Ecuador (UTC-5). */
-function monthRange(month?: string): { start: Date; end: Date; value: string } {
-  const now = new Date(Date.now() - 5 * 3600 * 1000);
-  const [y, m] = month
-    ? month.split("-").map(Number)
-    : [now.getUTCFullYear(), now.getUTCMonth() + 1];
-  return {
-    start: new Date(Date.UTC(y, m - 1, 1, 5)),
-    end: new Date(Date.UTC(y, m, 1, 5)),
-    value: `${y}-${String(m).padStart(2, "0")}`,
-  };
-}
 
 /** Mapa nombre de cliente → logo, para que la UI muestre la foto junto al nombre. */
 function logosOf(rows: { name: string; logo: string | null }[]): Record<string, string> {
@@ -237,7 +226,7 @@ export function buildAssistantTools(user: AssistantUser) {
       execute: async ({ mes, categoria, clientId }) => {
         const range = monthRange(mes);
         const where = {
-          date: { gte: range.start, lt: range.end },
+          ...calendarDateWhere("date", range),
           ...(categoria && { category: categoria }),
           ...(clientId && { clientId }),
           ...(user.role !== "ADMIN" && { paidByUserId: user.id }),

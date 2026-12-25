@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ecuadorCalendarDate } from "../lib/finance-periods.ts";
 
  const expenseSplitModeSchema = z.enum(["EQUALLY", "AS_PARTS", "AS_AMOUNTS"]);
 
@@ -15,9 +16,9 @@ export const expenseSchema = z.object({
   category: z.enum(["COMIDA", "TRANSPORTE", "INVITACIONES", "SOFTWARE", "OFICINA", "EQUIPOS", "SALARY", "OTROS"]),
   date: z
     .union([z.date(), z.string()])
-    .default(() => new Date()) // por solicitud, no al cargar el módulo
+    .default(() => ecuadorCalendarDate()) // por solicitud, no al cargar el módulo
     .transform((val) => {
-      if (!val) return new Date();
+      if (!val) return ecuadorCalendarDate();
       return typeof val === "string" ? new Date(val) : val;
     }),
   receiptUrl: z.string().url().optional(),
@@ -69,6 +70,7 @@ export const invoiceSchema = z.object({
       if (!val) return new Date();
       return typeof val === "string" ? new Date(val) : val;
     }),
+  paidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), // Fecha real de cobro (YYYY-MM-DD); por defecto hoy si está pagada
 });
 
 export const createInvoiceSchema = invoiceSchema.omit({ id: true });

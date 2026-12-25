@@ -5,6 +5,7 @@
 
 import { db } from "@/lib/db";
 import type { Expense, Prisma } from "@prisma/client";
+import { ecuadorCalendarDate, toCalendarDate } from "@/lib/finance-periods";
 import type { ExpenseAllocationInput, ExpenseSplitMode, UpdateExpenseInput } from "@/schemas/finance";
 
 export interface CreateExpenseInput {
@@ -37,8 +38,6 @@ export async function createExpenseInDb(
     paidByUserIds = [input.paidByUserId];
   }
 
-  let expenses: Expense[] = [];
-
   const allocations =
     paidByUserIds.length > 0
       ? resolveExpenseAllocations({
@@ -49,44 +48,32 @@ export async function createExpenseInDb(
       : [];
 
   const isSharedExpense = allocations.length > 1;
+  const shares = allocations.length > 0 ? allocations : [{ userId: null, amount: input.amount }];
+  // La fecha de un gasto es un día de calendario, no un momento.
+  const date = input.date ? toCalendarDate(input.date) : ecuadorCalendarDate();
 
-  for (const allocation of allocations) {
-    const expense = await db.expense.create({
-      data: {
-        description: isSharedExpense
-          ? `${input.description} (Compartido - ${allocations.length} personas)`
-          : input.description,
-        amount: allocation.amount,
-        category: input.category,
-        date: input.date ?? new Date(),
-        receiptUrl: input.receiptUrl ?? null,
-        clientId: input.clientId ?? null,
-        paidByUserId: allocation.userId,
-        reimbursed: input.reimbursed ?? false,
-        payrollId: input.payrollId ?? null,
-      },
-    });
-    expenses.push(expense);
-  }
+  // Las partes de un gasto compartido se guardan todas o ninguna.
+  const [expense] = await db.$transaction(
+    shares.map((share) =>
+      db.expense.create({
+        data: {
+          description: isSharedExpense
+            ? `${input.description} (Compartido - ${allocations.length} personas)`
+            : input.description,
+          amount: share.amount,
+          category: input.category,
+          date,
+          receiptUrl: input.receiptUrl ?? null,
+          clientId: input.clientId ?? null,
+          paidByUserId: share.userId,
+          reimbursed: input.reimbursed ?? false,
+          payrollId: input.payrollId ?? null,
+        },
+      })
+    )
+  );
 
-  if (paidByUserIds.length === 0) {
-    const expense = await db.expense.create({
-      data: {
-        description: input.description,
-        amount: input.amount,
-        category: input.category,
-        date: input.date ?? new Date(),
-        receiptUrl: input.receiptUrl ?? null,
-        clientId: input.clientId ?? null,
-        paidByUserId: null,
-        reimbursed: input.reimbursed ?? false,
-        payrollId: input.payrollId ?? null,
-      },
-    });
-    expenses.push(expense);
-  }
-
-  return expenses[0];
+  return expense;
 }
 
 function resolveExpenseAllocations({
@@ -170,7 +157,7 @@ export async function updateExpenseInDb(
       ...(data.description && { description: data.description }),
       ...(data.amount && { amount: data.amount }),
       ...(data.category && { category: data.category }),
-      ...(data.date && { date: data.date }),
+      ...(data.date && { date: toCalendarDate(data.date) }),
       ...(data.receiptUrl !== undefined && { receiptUrl: data.receiptUrl || null }),
       ...(data.clientId !== undefined && { clientId: data.clientId || null }),
     },
@@ -310,7 +297,7 @@ export async function liquidateExpenseReimbursements(
       pendingTransactions.length
         ? tx.transaction.updateMany({
             where: { id: { in: pendingTransactions.map((row) => row.id) }, status: "PENDING" },
-            data: { status: "PAID" },
+            data: { status: "PAID", paidAt: new Date() },
           })
         : { count: 0 },
     ]);

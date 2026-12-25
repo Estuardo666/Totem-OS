@@ -14,10 +14,7 @@ import { resolveRoleCode } from "@/lib/roles";
 import { PageHeader } from "@/components/shared";
 import { Card, CardContent } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/skeletons-composite";
-
-function monthValue(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
+import { comparePeriods, currentPeriod, parsePeriod, periodKey, shiftPeriod } from "@/lib/finance-periods";
 
 function ErrorCard({ message }: { message: string }) {
   return (
@@ -31,10 +28,11 @@ function ErrorCard({ message }: { message: string }) {
 
 // Vista simple: el mes elegido + 5 meses previos para la tendencia
 async function SimpleBody({ month }: { month?: string }) {
-  const now = new Date();
-  const current = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= monthValue(now) ? month : monthValue(now);
-  const [year, m] = current.split("-").map(Number);
-  const months = Array.from({ length: 6 }, (_, i) => monthValue(new Date(year, m - 6 + i, 1)));
+  const thisMonth = currentPeriod();
+  const requested = parsePeriod(month);
+  const period = requested && comparePeriods(requested, thisMonth) <= 0 ? requested : thisMonth;
+  const current = periodKey(period);
+  const months = Array.from({ length: 6 }, (_, i) => periodKey(shiftPeriod(period, i - 5)));
 
   const result = await getFinanceDashboardPeriodSnapshots(months);
   if (!result.success || !result.data?.length) {
@@ -47,16 +45,18 @@ async function SimpleBody({ month }: { month?: string }) {
 
   return (
     <>
-      <MonthlySummaryPeriodSelector monthValue={current} isCurrentMonth={current === monthValue(now)} className="mb-4" />
+      <MonthlySummaryPeriodSelector monthValue={current} isCurrentMonth={current === periodKey(thisMonth)} className="mb-4" />
       <FinanceMonthOverview current={currentSnapshot} previous={previousSnapshot} trend={snapshots} />
     </>
   );
 }
 
 async function AdvancedBody({ userRole }: { userRole: string }) {
-  const now = new Date();
-  const monthValues = Array.from({ length: now.getMonth() + 1 }, (_, index) =>
-    `${now.getFullYear()}-${String(index + 1).padStart(2, "0")}`
+  // El año en curso y, como mínimo, los últimos 6 meses: en enero hacen falta
+  // los del año anterior para comparar y para "Últimos 6 meses".
+  const thisMonth = currentPeriod();
+  const monthValues = Array.from({ length: Math.max(6, thisMonth.month) }, (_, index) =>
+    periodKey(shiftPeriod(thisMonth, -index))
   );
 
   const [result, profitabilityResult, clientPlansResult, receivablesResult, periodSnapshotsResult] = await Promise.all([

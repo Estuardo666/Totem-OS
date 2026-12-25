@@ -2,6 +2,8 @@
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { lockFinanceKey } from "@/lib/finance-locks";
+import type { Prisma } from "@prisma/client";
 import type { ApiResponse } from "@/types";
 import type {
   RequestEmergencyWithdrawalInput,
@@ -13,6 +15,33 @@ import {
   calcFundCoverageMonths,
   getMonthName,
 } from "@/lib/finance-funds-logic";
+
+/**
+ * Agrega un movimiento a partir del saldo vigente. El fondo es continuo: el
+ * saldo sale del último movimiento, sea del año que sea.
+ *
+ * El bloqueo evita que dos movimientos simultáneos partan del mismo saldo y uno
+ * se pierda. La fecha siempre queda después de la del último movimiento, porque
+ * el orden por `createdAt` es el que define cuál es el saldo actual.
+ */
+async function appendFundMovement<T>(
+  build: (
+    tx: Prisma.TransactionClient,
+    fund: { balance: number; createdAt: Date }
+  ) => Promise<T>
+): Promise<T> {
+  return db.$transaction(async (tx) => {
+    await lockFinanceKey(tx, "emergency-fund");
+    const last = await tx.emergencyFundMovement.findFirst({
+      orderBy: { createdAt: "desc" },
+      select: { balanceAfter: true, createdAt: true },
+    });
+    return build(tx, {
+      balance: last?.balanceAfter ?? 0,
+      createdAt: new Date(Math.max(Date.now(), last ? last.createdAt.getTime() + 1 : 0)),
+    });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Get current fund balance
@@ -129,26 +158,23 @@ export async function recordContribution(input: {
       return { success: false, error: "El monto debe ser mayor a 0" };
     }
 
-    // Get current balance
-    const lastMovement = await db.emergencyFundMovement.findFirst({
-      orderBy: { createdAt: "desc" },
-      select: { balanceAfter: true },
-    });
-    const currentBalance = lastMovement?.balanceAfter ?? 0;
-    const newBalance = calcFundBalanceAfterContribution(currentBalance, input.amount);
-
-    const movement = await db.emergencyFundMovement.create({
-      data: {
-        type: "CONTRIBUTION",
-        amount: input.amount,
-        balanceAfter: newBalance,
-        year: input.year,
-        month: input.month,
-        reason:
-          input.reason ??
-          `Aporte automático - ${getMonthName(input.month)} ${input.year}`,
-        authorizedByUserId: input.authorizedByUserId,
-      },
+    const { movement, newBalance } = await appendFundMovement(async (tx, fund) => {
+      const newBalance = calcFundBalanceAfterContribution(fund.balance, input.amount);
+      const movement = await tx.emergencyFundMovement.create({
+        data: {
+          type: "CONTRIBUTION",
+          amount: input.amount,
+          balanceAfter: newBalance,
+          year: input.year,
+          month: input.month,
+          reason:
+            input.reason ??
+            `Aporte automático - ${getMonthName(input.month)} ${input.year}`,
+          authorizedByUserId: input.authorizedByUserId,
+          createdAt: fund.createdAt,
+        },
+      });
+      return { movement, newBalance };
     });
 
     return { success: true, data: { id: movement.id, newBalance } };
@@ -176,34 +202,24 @@ export async function requestWithdrawal(
       return { success: false, error: "No autorizado" };
     }
 
-    // Check sufficient balance
-    const lastMovement = await db.emergencyFundMovement.findFirst({
-      orderBy: { createdAt: "desc" },
-      select: { balanceAfter: true },
-    });
-    const currentBalance = lastMovement?.balanceAfter ?? 0;
+    const authorizedByUserId = session.user.id;
+    const movement = await appendFundMovement(async (tx, fund) => {
+      const { valid } = calcFundBalanceAfterWithdrawal(fund.balance, input.amount);
+      if (!valid) throw new Error(`Saldo insuficiente. Saldo actual: $${fund.balance.toFixed(2)}`);
 
-    const { valid } = calcFundBalanceAfterWithdrawal(currentBalance, input.amount);
-    if (!valid) {
-      return {
-        success: false,
-        error: `Saldo insuficiente. Saldo actual: $${currentBalance.toFixed(2)}`,
-      };
-    }
-
-    const newBalance = currentBalance - input.amount;
-
-    // Create withdrawal movement (pending authorization if required)
-    const movement = await db.emergencyFundMovement.create({
-      data: {
-        type: "WITHDRAWAL",
-        amount: input.amount,
-        balanceAfter: newBalance,
-        year: input.year,
-        month: input.month,
-        reason: input.reason,
-        authorizedByUserId: session.user.id,
-      },
+      // Create withdrawal movement (pending authorization if required)
+      return tx.emergencyFundMovement.create({
+        data: {
+          type: "WITHDRAWAL",
+          amount: input.amount,
+          balanceAfter: fund.balance - input.amount,
+          year: input.year,
+          month: input.month,
+          reason: input.reason,
+          authorizedByUserId,
+          createdAt: fund.createdAt,
+        },
+      });
     });
 
     return { success: true, data: { id: movement.id } };
@@ -254,13 +270,16 @@ export async function executeWithdrawal(
           status: "PAID",
           category: "OTROS",
           description: `Retiro fondo de emergencia - ${movement.reason ?? getMonthName(movement.month) + " " + movement.year}`,
+          paidAt: new Date(),
         },
       });
 
-      await tx.emergencyFundMovement.update({
-        where: { id: movementId },
+      // Solo si nadie lo ejecutó mientras tanto; si no, se revierte el egreso.
+      const { count } = await tx.emergencyFundMovement.updateMany({
+        where: { id: movementId, relatedTransactionId: null },
         data: { relatedTransactionId: transaction.id },
       });
+      if (count === 0) throw new Error("Este retiro ya fue ejecutado");
 
       return transaction;
     });
@@ -302,42 +321,45 @@ export async function autoContributeFromClose(
       return { success: true, data: { contribution: 0, skipped: true } };
     }
 
-    // Check if already contributed for this month
-    const existing = await db.emergencyFundMovement.findFirst({
-      where: { year, month, type: "CONTRIBUTION" },
-    });
-    if (existing) {
-      return { success: true, data: { contribution: 0, skipped: true } };
-    }
-
-    const lastMovement = await db.emergencyFundMovement.findFirst({
-      orderBy: { createdAt: "desc" },
-      select: { balanceAfter: true },
-    });
-    const currentBalance = lastMovement?.balanceAfter ?? 0;
-
     const { calcEmergencyContribution } = await import(
       "@/lib/finance-funds-logic"
     );
-    const contribution = calcEmergencyContribution(
-      netProfit,
-      ef.monthlyContributionPct,
-      currentBalance,
-      ef.minBalance,
-      ef.enabled
-    );
+    // Comprobar y aportar bajo el mismo bloqueo: si el cierre se ejecuta dos
+    // veces a la vez, el mes recibe un solo aporte.
+    const contribution = await appendFundMovement(async (tx, fund) => {
+      const existing = await tx.emergencyFundMovement.findFirst({
+        where: { year, month, type: "CONTRIBUTION" },
+        select: { id: true },
+      });
+      if (existing) return 0;
+
+      const amount = calcEmergencyContribution(
+        netProfit,
+        ef.monthlyContributionPct,
+        fund.balance,
+        ef.minBalance,
+        ef.enabled
+      );
+      if (amount <= 0) return 0;
+
+      await tx.emergencyFundMovement.create({
+        data: {
+          type: "CONTRIBUTION",
+          amount,
+          balanceAfter: calcFundBalanceAfterContribution(fund.balance, amount),
+          year,
+          month,
+          reason: `Aporte automático cierre mensual - ${getMonthName(month)} ${year}`,
+          authorizedByUserId,
+          createdAt: fund.createdAt,
+        },
+      });
+      return amount;
+    });
 
     if (contribution <= 0) {
       return { success: true, data: { contribution: 0, skipped: true } };
     }
-
-    await recordContribution({
-      amount: contribution,
-      year,
-      month,
-      reason: `Aporte automático cierre mensual - ${getMonthName(month)} ${year}`,
-      authorizedByUserId,
-    });
 
     return { success: true, data: { contribution, skipped: false } };
   } catch (error) {
@@ -365,6 +387,7 @@ export async function deleteEmergencyFundMovement(
     }
 
     return await db.$transaction(async (tx) => {
+      await lockFinanceKey(tx, "emergency-fund");
       const movement = await tx.emergencyFundMovement.findUnique({ where: { id: movementId } });
       if (!movement) {
         return { success: false as const, error: "Movimiento no encontrado" };

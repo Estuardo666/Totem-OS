@@ -3,6 +3,7 @@
 
 import { Resend } from "resend";
 import type { ElectronicInvoice } from "@prisma/client";
+import { sriDisplayDate } from "./ecuador-date";
 
 interface EmailConfig {
   proveedor: string;
@@ -103,7 +104,7 @@ function template(text: string, factura: ElectronicInvoice & { client?: { name: 
     .replace(/\{numero\}/g, factura.secuencial)
     .replace(/\{cliente\}/g, factura.razonSocial)
     .replace(/\{total\}/g, `$${factura.importeTotal.toFixed(2)}`)
-    .replace(/\{fecha\}/g, new Date(factura.fechaEmision).toLocaleDateString("es-EC"))
+    .replace(/\{fecha\}/g, sriDisplayDate(new Date(factura.fechaEmision)))
     .replace(/\{claveAcceso\}/g, factura.claveAcceso ?? "")
     .replace(/\{autorizacion\}/g, factura.numeroAutorizacion ?? "");
 }
@@ -154,7 +155,7 @@ function buildDefaultEmailBody(
       </div>
       <div class="info-row">
         <span class="info-label">Fecha:</span>
-        <span class="info-value">${new Date(factura.fechaEmision).toLocaleDateString("es-EC")}</span>
+        <span class="info-value">${sriDisplayDate(new Date(factura.fechaEmision))}</span>
       </div>
       <div class="info-row">
         <span class="info-label">Clave de Acceso:</span>

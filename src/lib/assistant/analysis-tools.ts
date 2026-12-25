@@ -12,6 +12,20 @@ import { tool } from "ai";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getReceivablesFromDb } from "@/lib/finance-transaction-service";
+import {
+  calendarDateWhere,
+  comparePeriods,
+  currentPeriod,
+  ecuadorCalendarDate,
+  instantWhere,
+  parsePeriod,
+  periodKey,
+  periodRange,
+  shiftPeriod,
+  type Period,
+  type PeriodRange,
+} from "@/lib/finance-periods";
+import { periodCashWhere } from "@/lib/finance-treasury-logic";
 import type { AssistantUser } from "./tools";
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -24,17 +38,40 @@ const monthSchema = z
   .describe("Mes en formato YYYY-MM. Por defecto el mes en curso.");
 
 /** Rango [inicio, fin) de un mes YYYY-MM en hora de Ecuador (UTC-5). */
-function monthRange(month?: string, offset = 0): { start: Date; end: Date; value: string } {
-  const now = new Date(Date.now() - 5 * 3600 * 1000);
-  const [y0, m0] = month ? month.split("-").map(Number) : [now.getUTCFullYear(), now.getUTCMonth() + 1];
-  const first = new Date(Date.UTC(y0, m0 - 1 + offset, 1));
-  const y = first.getUTCFullYear();
-  const m = first.getUTCMonth() + 1;
-  return {
-    start: new Date(Date.UTC(y, m - 1, 1, 5)),
-    end: new Date(Date.UTC(y, m, 1, 5)),
-    value: `${y}-${String(m).padStart(2, "0")}`,
+export function monthRange(month?: string, offset = 0): PeriodRange & { value: string; period: Period } {
+  const period = shiftPeriod(parsePeriod(month) ?? currentPeriod(), offset);
+  return { ...periodRange(period), value: periodKey(period), period };
+}
+
+/**
+ * Lo cobrado a cada cliente en un mes según la fecha real de cobro, sumando
+ * facturas y transacciones: la misma caja que muestra el resumen mensual.
+ */
+async function collectedByClient(range: PeriodRange) {
+  const cash = periodCashWhere(range);
+  const [invoices, transactions] = await Promise.all([
+    db.invoice.findMany({
+      where: { status: "PAID", ...cash.invoices },
+      select: { clientId: true, amount: true, paidAt: true, generatedAt: true },
+    }),
+    db.transaction.findMany({
+      where: { type: "INCOME", status: "PAID", ...cash.transactions },
+      select: { relatedClientId: true, clientId: true, amount: true, paidAt: true, createdAt: true },
+    }),
+  ]);
+
+  const totals = new Map<string, { amount: number; lastPayment: Date }>();
+  const add = (clientId: string | null, amount: number, date: Date) => {
+    if (!clientId) return;
+    const current = totals.get(clientId);
+    totals.set(clientId, {
+      amount: (current?.amount ?? 0) + amount,
+      lastPayment: current && current.lastPayment > date ? current.lastPayment : date,
+    });
   };
+  invoices.forEach((row) => add(row.clientId, row.amount, row.paidAt ?? row.generatedAt));
+  transactions.forEach((row) => add(row.relatedClientId ?? row.clientId, row.amount, row.paidAt ?? row.createdAt));
+  return totals;
 }
 
 function adminOnly(user: AssistantUser) {
@@ -76,17 +113,11 @@ export function buildAnalysisTools(user: AssistantUser) {
         const denied = adminOnly(user);
         if (denied) return denied;
         const range = monthRange(mes);
-        const now = new Date();
+        if (comparePeriods(range.period, currentPeriod()) > 0) return { error: "Ese mes todavía no empieza." };
         // Para un mes pasado, la foto es al cierre de ese mes; para el actual, hoy.
-        const reference = range.end < now ? new Date(range.end.getTime() - 1) : now;
-        const [receivables, paidTx] = await Promise.all([
-          getReceivablesFromDb(user.id, reference),
-          db.transaction.groupBy({
-            by: ["relatedClientId"],
-            where: { type: "INCOME", status: "PAID", createdAt: { gte: range.start, lt: range.end } },
-            _sum: { amount: true },
-            _max: { createdAt: true },
-          }),
+        const [receivables, collected] = await Promise.all([
+          getReceivablesFromDb(user.id, range.period),
+          collectedByClient(range),
         ]);
         if (!receivables.success || !receivables.data) return { error: receivables.error ?? "Sin datos de cobros" };
 
@@ -102,13 +133,12 @@ export function buildAnalysisTools(user: AssistantUser) {
             items: d.items + 1,
           });
         }
-        const names = await clientNames(paidTx.flatMap((r) => (r.relatedClientId ? [r.relatedClientId] : [])));
-        const paid = paidTx
-          .filter((r) => r.relatedClientId)
-          .map((r) => ({
-            cliente: names.get(r.relatedClientId as string)?.name ?? "Cliente eliminado",
-            monto: round(r._sum.amount ?? 0),
-            ultimoPago: r._max.createdAt?.toISOString().slice(0, 10) ?? null,
+        const names = await clientNames([...collected.keys()]);
+        const paid = [...collected.entries()]
+          .map(([clientId, row]) => ({
+            cliente: names.get(clientId)?.name ?? "Cliente eliminado",
+            monto: round(row.amount),
+            ultimoPago: ecuadorCalendarDate(row.lastPayment).toISOString().slice(0, 10),
           }))
           .sort((a, b) => b.monto - a.monto);
 
@@ -155,30 +185,18 @@ export function buildAnalysisTools(user: AssistantUser) {
         };
 
         if (metrica === "ingresos") {
-          const [invoices, income] = await Promise.all([
-            db.invoice.groupBy({
-              by: ["clientId"],
-              where: { status: "PAID", paidAt: { gte: range.start, lt: range.end } },
-              _sum: { amount: true },
-            }),
-            db.transaction.groupBy({
-              by: ["relatedClientId"],
-              where: { type: "INCOME", status: "PAID", createdAt: { gte: range.start, lt: range.end } },
-              _sum: { amount: true },
-            }),
-          ]);
-          invoices.forEach((r) => add(r.clientId, r._sum.amount));
-          income.forEach((r) => add(r.relatedClientId, r._sum.amount));
+          const collected = await collectedByClient(range);
+          collected.forEach((row, clientId) => add(clientId, row.amount));
         } else {
           const [expenses, txs] = await Promise.all([
             db.expense.groupBy({
               by: ["clientId"],
-              where: { date: { gte: range.start, lt: range.end } },
+              where: calendarDateWhere("date", range),
               _sum: { amount: true },
             }),
             db.transaction.groupBy({
               by: ["relatedClientId"],
-              where: { type: "EXPENSE", status: "PAID", createdAt: { gte: range.start, lt: range.end } },
+              where: { type: "EXPENSE", status: "PAID", createdAt: instantWhere(range) },
               _sum: { amount: true },
             }),
           ]);
@@ -337,7 +355,7 @@ export function buildAnalysisTools(user: AssistantUser) {
           porSocio: round(balance / 2),
           reparto: "50/50 entre los socios, a fin de año",
           movimientos: movements.map((m) => ({
-            fecha: m.createdAt.toISOString().slice(0, 10),
+            fecha: ecuadorCalendarDate(m.createdAt).toISOString().slice(0, 10),
             tipo: m.type === "CONTRIBUTION" ? "aporte" : "retiro",
             monto: round(m.amount),
             saldoDespues: round(m.balanceAfter),

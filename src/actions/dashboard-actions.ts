@@ -4,8 +4,9 @@ import { requireActor } from "@/lib/server-access";
 import { taskScope, clientScope, shootScope, operationalClient } from "@/lib/access-policy";
 import { db } from "@/lib/db";
 import type { ApiResponse } from "@/types";
-import { startOfMonth, endOfMonth, addDays, isBefore } from "date-fns";
+import { addDays, isBefore } from "date-fns";
 import type { ContentTask, Shoot, Client } from "@prisma/client";
+import { currentPeriod, instantWhere, periodRange } from "@/lib/finance-periods";
 
 export interface DashboardData {
   radar: {
@@ -68,8 +69,7 @@ export async function getContentDashboardData(): Promise<ApiResponse<DashboardDa
     }
 
     const now = new Date();
-    const currentMonthStart = startOfMonth(now);
-    const currentMonthEnd = endOfMonth(now);
+    const currentMonth = instantWhere(periodRange(currentPeriod(now)));
     const twoDaysFromNow = addDays(now, 2);
 
     // Ejecutar todas las consultas en paralelo
@@ -108,10 +108,7 @@ export async function getContentDashboardData(): Promise<ApiResponse<DashboardDa
       db.contentTask.findMany({
         where: {
           AND: [taskScope(actor)],
-          dueDate: {
-            gte: currentMonthStart,
-            lte: currentMonthEnd,
-          },
+          dueDate: currentMonth,
           status: {
             notIn: ["PAUSED", "CANCELLED", "REJECTED"],
           },
@@ -152,10 +149,7 @@ export async function getContentDashboardData(): Promise<ApiResponse<DashboardDa
       db.shoot.count({
         where: {
           AND: [shootScope(actor)],
-          startTime: {
-            gte: currentMonthStart,
-            lte: currentMonthEnd,
-          },
+          startTime: currentMonth,
         },
       }),
 
@@ -222,10 +216,7 @@ export async function getContentDashboardData(): Promise<ApiResponse<DashboardDa
       db.shoot.findMany({
         where: {
           AND: [shootScope(actor)],
-          startTime: {
-            gte: currentMonthStart,
-            lte: currentMonthEnd,
-          },
+          startTime: currentMonth,
         },
         include: {
           client: true,
@@ -239,10 +230,7 @@ export async function getContentDashboardData(): Promise<ApiResponse<DashboardDa
       db.contentTask.findMany({
         where: {
           AND: [taskScope(actor)],
-          scheduledAt: {
-            gte: currentMonthStart,
-            lte: currentMonthEnd,
-          },
+          scheduledAt: currentMonth,
         },
         include: {
           client: true,

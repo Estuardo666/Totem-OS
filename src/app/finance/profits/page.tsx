@@ -7,15 +7,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CardSkeleton } from "@/components/ui/skeletons-composite";
 import { PageHeader } from "@/components/shared";
 import { PiggyBank } from "lucide-react";
+import { currentPeriod } from "@/lib/finance-periods";
 
 export default async function ProfitsPage() {
   const session = await auth();
   if (!session?.user) redirect("/sign-in");
   if (session.user.role !== "ADMIN") redirect("/finance/personal");
 
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1;
+  const { year: currentYear, month: currentMonth } = currentPeriod();
 
   const [distributionsResult, previewResult] = await Promise.all([
     getProfitDistributions(),

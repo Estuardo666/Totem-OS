@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/use-toast";
 import { formatCurrency } from "@/lib/currency-format";
+import { calendarPeriod, periodKey, toCalendarDate } from "@/lib/finance-periods";
 import type { PendingReimbursement } from "@/lib/finance-expense-service";
 import { getCategoryLabel } from "./sortable-utils";
 
@@ -36,8 +37,8 @@ interface MonthGroup {
   items: PendingReimbursement[];
 }
 
-const monthFormatter = new Intl.DateTimeFormat("es-EC", { month: "long", year: "numeric" });
-const dayFormatter = new Intl.DateTimeFormat("es-EC", { day: "numeric", month: "short" });
+const monthFormatter = new Intl.DateTimeFormat("es-EC", { month: "long", year: "numeric", timeZone: "UTC" });
+const dayFormatter = new Intl.DateTimeFormat("es-EC", { day: "numeric", month: "short", timeZone: "UTC" });
 
 function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -47,8 +48,8 @@ function capitalize(text: string) {
 function groupByMonth(items: PendingReimbursement[]): MonthGroup[] {
   const groups = new Map<string, MonthGroup>();
   for (const item of items) {
-    const date = new Date(item.date);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const date = toCalendarDate(new Date(item.date));
+    const key = periodKey(calendarPeriod(date));
     let group = groups.get(key);
     if (!group) {
       group = { key, label: capitalize(monthFormatter.format(date)), subtotal: 0, items: [] };
@@ -200,7 +201,7 @@ export function PendingExpensesDialog({
                     const isConfirming = confirmingId === item.id;
                     const isMarking = markingId === item.id;
                     const details = [
-                      dayFormatter.format(new Date(item.date)),
+                      dayFormatter.format(toCalendarDate(new Date(item.date))),
                       getCategoryLabel(item.category),
                       item.clientName,
                     ].filter(Boolean);

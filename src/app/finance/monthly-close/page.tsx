@@ -4,6 +4,7 @@ import { getClientMonthlyClosures } from "@/actions/finance-actions";
 import { MonthlyClosePageClient } from "@/components/features/finance/monthly-close-page-client";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/shared";
+import { currentPeriod } from "@/lib/finance-periods";
 
 interface MonthlyClosePageProps {
   searchParams: Promise<{ month?: string; year?: string }>;
@@ -21,11 +22,11 @@ export default async function MonthlyClosePage({ searchParams }: MonthlyClosePag
   }
 
   const params = await searchParams;
-  const now = new Date();
-  const requestedMonth = params.month ? Number(params.month) : now.getMonth() + 1;
-  const requestedYear = params.year ? Number(params.year) : now.getFullYear();
-  const month = requestedMonth >= 1 && requestedMonth <= 12 ? requestedMonth : now.getMonth() + 1;
-  const year = requestedYear >= 2000 && requestedYear <= 2100 ? requestedYear : now.getFullYear();
+  const current = currentPeriod();
+  const requestedMonth = params.month ? Number(params.month) : current.month;
+  const requestedYear = params.year ? Number(params.year) : current.year;
+  const month = requestedMonth >= 1 && requestedMonth <= 12 ? requestedMonth : current.month;
+  const year = requestedYear >= 2000 && requestedYear <= 2100 ? requestedYear : current.year;
 
   const result = await getClientMonthlyClosures(month, year);
 

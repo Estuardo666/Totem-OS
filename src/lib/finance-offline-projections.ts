@@ -1,4 +1,12 @@
-import { isSameMonth } from "date-fns";
+import {
+  calendarDaysBetween,
+  calendarPeriod,
+  comparePeriods,
+  currentPeriod,
+  ecuadorCalendarDate,
+  noonOfPeriodDay,
+  parsePeriod,
+} from "./finance-periods.ts";
 import type {
   ExpensesSnapshot,
   FinanceOfflineQueueItem,
@@ -37,10 +45,19 @@ function sortTransactions(transactions: TransactionsSnapshot) {
   );
 }
 
-function parseRecurringClientId(recurringId: string) {
-  const match = recurringId.match(/^recurring-(.+)-\d{4}-\d{1,2}$/);
-  return match?.[1];
+function parseRecurringId(recurringId: string) {
+  const match = recurringId.match(/^recurring-(.+)-(\d{4})-(\d{1,2})$/);
+  return { clientId: match?.[1], month: match ? `${match[2]}-${match[3].padStart(2, "0")}` : undefined };
 }
+
+/** Misma fecha que tendrá el movimiento en el servidor según el mes al que corresponde. */
+function periodDate(month: string | undefined, queuedAt: string) {
+  const createdAt = new Date(queuedAt);
+  const period = parsePeriod(month);
+  return period && comparePeriods(period, currentPeriod(createdAt)) < 0 ? noonOfPeriodDay(period, 31) : createdAt;
+}
+
+const isCurrentMonth = (date: Date) => comparePeriods(calendarPeriod(date), currentPeriod()) === 0;
 
 export function projectTransactionsSnapshot(
   snapshot: TransactionsSnapshot,
@@ -107,7 +124,7 @@ export function projectTransactionsSnapshot(
               ? "Gasto"
               : "Transacción"
         ),
-        date: new Date(queueItem.createdAt),
+        date: periodDate(queueItem.payload.periodMonth, queueItem.createdAt),
         clientName: client?.name,
         clientLogo: client?.logo ?? null,
         status: queueItem.payload.status,
@@ -156,10 +173,8 @@ export function projectTransactionsSnapshot(
     }
 
     if (queueItem.kind === "MARK_RECURRING_PAID") {
-      const client = getClient(
-        parseRecurringClientId(queueItem.payload.recurringId),
-        clients
-      );
+      const { clientId, month } = parseRecurringId(queueItem.payload.recurringId);
+      const client = getClient(clientId, clients);
 
       transactions.set(queueItem.id, {
         id: queueItem.id,
@@ -169,7 +184,7 @@ export function projectTransactionsSnapshot(
           undefined,
           `Cobro recurrente - ${client?.name || "Cliente"}`
         ),
-        date: new Date(queueItem.createdAt),
+        date: periodDate(month, queueItem.createdAt),
         clientName: client?.name,
         clientLogo: client?.logo ?? null,
         status: "PAID",
@@ -182,12 +197,7 @@ export function projectTransactionsSnapshot(
 }
 
 function computeDaysOverdue(date: Date) {
-  const today = new Date();
-  const localToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const localDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  return Math.floor(
-    (localToday.getTime() - localDate.getTime()) / (1000 * 60 * 60 * 24)
-  );
+  return calendarDaysBetween(date, ecuadorCalendarDate());
 }
 
 export function projectReceivablesSnapshot(
@@ -233,7 +243,7 @@ export function projectReceivablesSnapshot(
         queueItem.payload.relatedClientId ?? queueItem.payload.clientId,
         clients
       );
-      const date = new Date(queueItem.createdAt);
+      const date = periodDate(queueItem.payload.periodMonth, queueItem.createdAt);
 
       receivables.set(queueItem.id, {
         id: queueItem.id,
@@ -288,10 +298,7 @@ export function projectReceivablesSnapshot(
           (item) =>
             item.kind === "CREATE_INVOICE" &&
             item.payload.status !== "PAID" &&
-            isSameMonth(
-              item.payload.generatedAt ?? new Date(item.createdAt),
-              new Date()
-            )
+            isCurrentMonth(item.payload.generatedAt ?? new Date(item.createdAt))
         )
         .reduce((sum, item) => sum + (item.payload.amount ?? 0), 0),
     pendingTransactions,
@@ -302,12 +309,18 @@ export function projectExpensesSnapshot(
   snapshot: ExpensesSnapshot,
   queue: FinanceOfflineQueueItem[],
   users: OfflineUserOption[],
-  clients: OfflineClientOption[]
+  clients: OfflineClientOption[],
+  viewedMonth?: string
 ) {
+  // Todo se calcula sobre el mes consultado, que puede no ser el actual.
+  const period = parsePeriod(viewedMonth) ?? currentPeriod();
+  const isInPeriod = (date: Date) => comparePeriods(calendarPeriod(date), period) === 0;
   const expenses = new Map(snapshot.expenses.map((item) => [item.id, item]));
 
   for (const queueItem of queue) {
     if (queueItem.kind === "CREATE_EXPENSE") {
+      const date = queueItem.payload.date ?? new Date(queueItem.createdAt);
+      if (!isInPeriod(date)) continue;
       const userIds = queueItem.payload.paidByUserIds ?? [];
       const client = getClient(queueItem.payload.clientId, clients);
 
@@ -316,7 +329,7 @@ export function projectExpensesSnapshot(
         description: appendPendingLabel(queueItem.payload.description, "Gasto"),
         amount: queueItem.payload.amount,
         category: queueItem.payload.category,
-        date: queueItem.payload.date ?? new Date(queueItem.createdAt),
+        date,
         status: queueItem.payload.reimbursed ? "REIMBURSED" : "PENDING",
         assignedToName: getUserNames(userIds, users),
         assignedToId: userIds[0],
@@ -332,6 +345,8 @@ export function projectExpensesSnapshot(
       queueItem.kind === "CREATE_TRANSACTION" &&
       queueItem.payload.type === "EXPENSE"
     ) {
+      const date = periodDate(queueItem.payload.periodMonth, queueItem.createdAt);
+      if (!isInPeriod(date)) continue;
       const client = getClient(
         queueItem.payload.relatedClientId ?? queueItem.payload.clientId,
         clients
@@ -342,7 +357,7 @@ export function projectExpensesSnapshot(
         description: appendPendingLabel(queueItem.payload.description, "Gasto"),
         amount: queueItem.payload.amount,
         category: queueItem.payload.category || "OTROS",
-        date: new Date(queueItem.createdAt),
+        date,
         status: queueItem.payload.status,
         assignedToName: queueItem.payload.assignedToId
           ? getUserNames([queueItem.payload.assignedToId], users)
@@ -425,7 +440,7 @@ export function projectExpensesSnapshot(
   return {
     ...snapshot,
     totalExpensesThisMonth: projectedExpenses
-      .filter((expense) => isSameMonth(expense.date, new Date()))
+      .filter((expense) => isInPeriod(expense.date))
       .reduce((sum, expense) => sum + expense.amount, 0),
     pendingReimbursement: projectedExpenses
       .filter(

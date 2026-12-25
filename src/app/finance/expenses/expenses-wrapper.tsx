@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { format } from "date-fns";
 import { getExpensesStats } from "@/actions/finance-actions";
 import { getUsers } from "@/actions/user.actions";
 import { getClients } from "@/actions/client-actions";
@@ -26,6 +25,7 @@ import {
   getCachedFinanceUsers,
 } from "@/lib/finance-offline-store";
 import type { ExpensesSnapshot } from "@/lib/finance-offline-types";
+import { currentPeriod, periodKey } from "@/lib/finance-periods";
 import { PageHeader } from "@/components/shared";
 
 function hasExpensesData(snapshot: ExpensesSnapshot | null) {
@@ -41,7 +41,7 @@ export function ExpensesWrapper() {
   const { toast } = useToast();
   const { queue } = useFinanceOfflineState();
   const [filters, setFilters] = useState({
-    month: format(new Date(), "yyyy-MM"),
+    month: periodKey(currentPeriod()),
     userId: "all",
     clientId: "all",
     category: "all",
@@ -197,9 +197,10 @@ export function ExpensesWrapper() {
       expensesData,
       queue,
       getCachedFinanceUsers(),
-      getCachedFinanceClients()
+      getCachedFinanceClients(),
+      filters.month
     );
-  }, [expensesData, queue]);
+  }, [expensesData, queue, filters.month]);
 
   if (loading && !projectedExpensesData) {
     return (

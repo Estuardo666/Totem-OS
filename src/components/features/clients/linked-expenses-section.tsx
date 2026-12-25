@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/currency-format";
+import { toCalendarDate } from "@/lib/finance-periods";
 
 interface LinkedExpensesSectionProps {
   expenses: Array<{
@@ -70,9 +71,10 @@ export function LinkedExpensesSection({
                   </div>
                   <div className="flex items-center gap-4">
                     <span className="text-xs text-muted-foreground">
-                      {new Date(expense.date).toLocaleDateString("es-ES", {
+                      {toCalendarDate(new Date(expense.date)).toLocaleDateString("es-ES", {
                         day: "2-digit",
                         month: "short",
+                        timeZone: "UTC",
                       })}
                     </span>
                     <span className="font-medium text-red-600">

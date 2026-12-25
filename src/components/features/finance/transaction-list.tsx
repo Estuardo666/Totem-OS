@@ -3,7 +3,6 @@
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { format } from "date-fns";
 import { Check, Loader2, Minus, Plus, Trash2 } from "lucide-react";
 import type { FinancialStats } from "@/actions/finance-actions";
 import {
@@ -32,15 +31,11 @@ import { useToast } from "@/components/ui/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { formatCurrency } from "@/lib/currency-format";
+import { calendarPeriod, periodKey, toCalendarDate } from "@/lib/finance-periods";
 
-// Mes (YYYY-MM) en hora de Ecuador. toISOString() usa UTC y movía los
-// movimientos de la noche al mes siguiente.
-const monthKeyFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Guayaquil",
-  year: "numeric",
-  month: "2-digit",
-});
-const toMonthKey = (value: string | Date) => monthKeyFormatter.format(new Date(value)).slice(0, 7);
+// Mes (YYYY-MM) del movimiento. Un gasto del día 1 es una fecha de calendario:
+// leerla como momento lo movía al mes anterior.
+const toMonthKey = (value: string | Date) => periodKey(calendarPeriod(new Date(value)));
 
 // Etiqueta de un YYYY-MM. new Date("YYYY-MM-01") es medianoche UTC, que en
 // Ecuador cae en el mes anterior; por eso se formatea a mitad de mes en UTC.
@@ -60,7 +55,8 @@ const formatDateNatural = (value?: string | Date) => {
       day: "numeric",
       month: "long",
       year: "numeric",
-    }).format(date);
+      timeZone: "UTC",
+    }).format(toCalendarDate(date));
   } catch (e) {
     return date.toLocaleDateString("es-ES");
   }

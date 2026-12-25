@@ -187,6 +187,7 @@ export function TransactionDialog({
   const [incomeOtherText, setIncomeOtherText] = useState("");
   const [incomeClientSelection, setIncomeClientSelection] = useState<string>("");
   const [incomePaidDate, setIncomePaidDate] = useState<Date>(getCurrentDateInEcuador());
+  const [honorariosPaidDate, setHonorariosPaidDate] = useState<Date>(getCurrentDateInEcuador());
   const [honorariosUserIds, setHonorariosUserIds] = useState<string[]>([]);
 
   // Formulario de Ingreso
@@ -302,6 +303,7 @@ export function TransactionDialog({
       setIncomeOtherText("");
       setIncomeClientSelection("");
       setIncomePaidDate(getCurrentDateInEcuador());
+      setHonorariosPaidDate(getCurrentDateInEcuador());
       setHonorariosUserIds([]);
     }
   }, [open, incomeForm, expenseForm, honorariosForm]);
@@ -323,6 +325,10 @@ export function TransactionDialog({
   const incomePeriodMonth = incomeForm.watch("periodMonth");
   const incomeStatus = incomeForm.watch("status");
   const isIncomeLate = Boolean(incomePeriodMonth && incomePeriodMonth < getCurrentMonthInEcuador());
+  // Honorario de un mes anterior: la caja lo cuenta el día en que se pagó, que
+  // puede no ser el día en que se registra.
+  const honorariosPeriodMonth = honorariosForm.watch("periodMonth");
+  const isHonorariosLate = Boolean(honorariosPeriodMonth && honorariosPeriodMonth < getCurrentMonthInEcuador());
 
   useEffect(() => {
     const currentClientId = incomeForm.getValues("clientId");
@@ -511,6 +517,9 @@ export function TransactionDialog({
         return;
       }
 
+      const isLate = Boolean(data.periodMonth && data.periodMonth < getCurrentMonthInEcuador());
+      const paidAt = isLate && data.status === "PAID" ? formatDateValue(honorariosPaidDate) : undefined;
+
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         honorariosUserIds.forEach((userId) => {
           enqueueFinanceAction({
@@ -519,6 +528,7 @@ export function TransactionDialog({
             createdAt: new Date().toISOString(),
             payload: {
               ...data,
+              paidAt,
               userId,
             },
           });
@@ -536,6 +546,7 @@ export function TransactionDialog({
         honorariosUserIds.map((userId) =>
           createTransaction({
             ...data,
+            paidAt,
             userId,
           })
         )
@@ -1057,6 +1068,27 @@ export function TransactionDialog({
                       </FormItem>
                     )}
                   />
+
+                  {isHonorariosLate ? (
+                    <FormItem>
+                      <FormLabel htmlFor="honorarios-paid-date">Fecha de pago</FormLabel>
+                      <Input
+                        id="honorarios-paid-date"
+                        type="date"
+                        value={formatDateValue(honorariosPaidDate)}
+                        max={formatDateValue(getCurrentDateInEcuador())}
+                        onChange={(e) => {
+                          setHonorariosPaidDate(
+                            (e.target.value ? parseDateFromInput(e.target.value) : undefined) ?? getCurrentDateInEcuador()
+                          );
+                        }}
+                        disabled={isSubmitting}
+                      />
+                      <div className="text-sm text-muted-foreground mt-1">
+                        {`Sale de la caja el ${formatDateNatural(honorariosPaidDate)}.`}
+                      </div>
+                    </FormItem>
+                  ) : null}
 
                   <FormField
                     control={honorariosForm.control}

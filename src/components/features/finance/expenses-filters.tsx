@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { format } from "date-fns";
 import { Wallet, Loader2 } from "lucide-react";
 import {
   Select,
@@ -26,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { getAvailableExpenseMonths, liquidateReimbursements } from "@/actions/finance-actions";
 import { useToast } from "@/components/ui/use-toast";
+import { currentPeriod, periodKey } from "@/lib/finance-periods";
 
 interface ExpensesFiltersProps {
   users: Array<{ id: string; name: string }>;
@@ -55,7 +55,7 @@ export function ExpensesFilters({
 }: ExpensesFiltersProps) {
   const { toast } = useToast();
   const [selectedMonth, setSelectedMonth] = useState<string>(
-    format(new Date(), "yyyy-MM")
+    periodKey(currentPeriod())
   );
   const [selectedUserId, setSelectedUserId] = useState<string>("all");
   const [selectedClientId, setSelectedClientId] = useState<string>("all");

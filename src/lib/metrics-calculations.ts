@@ -1,4 +1,5 @@
 import type { TaskMetrics } from "@prisma/client";
+import { currentPeriod, periodRange } from "@/lib/finance-periods";
 
 /**
  * Calcula el Engagement Total Global (suma de likes + comments + shares + saves de ambas plataformas)
@@ -68,15 +69,13 @@ export function calculateMonthlyEngagement(
     publishedAt: Date | null;
   }>
 ): number {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const { start: monthStart, end: monthEnd } = periodRange(currentPeriod());
 
   return tasksWithMetrics
     .filter((task) => {
       if (!task.publishedAt) return false;
       const publishedDate = new Date(task.publishedAt);
-      return publishedDate >= monthStart && publishedDate <= monthEnd;
+      return publishedDate >= monthStart && publishedDate < monthEnd;
     })
     .reduce((total, task) => {
       return total + calculateEngagementTotal(task.metrics);

@@ -232,17 +232,15 @@ export async function checkPendingInvoicesOver72h(): Promise<ApiResponse<{ check
 
 export async function sendDailyTaskDigest(): Promise<ApiResponse<{ sentCount: number; totalTasks: number }>> {
   try {
-    const { startOfDay, endOfDay } = await import("date-fns");
-    const today = new Date();
-    const startToday = startOfDay(today);
-    const endToday = endOfDay(today);
+    const { businessDayRange } = await import("@/lib/business-time");
+    const { start: startToday, end: endToday } = businessDayRange();
 
-    // Obtener todas las tareas programadas para hoy (scheduledAt entre startOfDay y endOfDay)
+    // Obtener todas las tareas programadas para hoy en Ecuador
     const todayTasks = await db.contentTask.findMany({
       where: {
         scheduledAt: {
           gte: startToday,
-          lte: endToday,
+          lt: endToday,
         },
         status: {
           notIn: ["PUBLISHED", "APPROVED", "PAUSED", "CANCELLED", "REJECTED"], // Excluir tareas ya finalizadas o detenidas

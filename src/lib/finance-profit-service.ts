@@ -2,7 +2,9 @@
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { invoiceCashDateWhere, transactionCashDateWhere } from "@/lib/finance-treasury-logic";
+import { requirePastOrCurrentPeriod } from "@/lib/finance-payment-state";
+import { calendarDateWhere, periodRange } from "@/lib/finance-periods";
+import { periodCashWhere } from "@/lib/finance-treasury-logic";
 import type { ApiResponse } from "@/types";
 import type {
   CreateProfitDistributionInput,
@@ -15,16 +17,6 @@ import {
 import { getFinanceSettingsWithFallback } from "@/actions/finance-settings-actions";
 import { getEmergencyFundBalance } from "@/lib/finance-emergency-fund-service";
 import { calculateProfitShares } from "@/lib/finance-distribution-invariants";
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function getMonthRange(year: number, month: number) {
-  const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const end = new Date(year, month, 0, 23, 59, 59, 999);
-  return { start, end };
-}
 
 // ---------------------------------------------------------------------------
 // Get profit calculation preview for a given month
@@ -57,8 +49,8 @@ export async function getProfitPreview(
       return { success: false, error: "No autorizado" };
     }
 
-    const { start, end } = getMonthRange(year, month);
-    const cashWindow = { gte: start, lte: end };
+    const range = periodRange({ year, month });
+    const cash = periodCashWhere(range);
 
     // Caja del mes por fecha real de cobro/pago (paidAt). Un pago atrasado
     // registrado en su mes devengado se cobró después: contarlo en su devengo
@@ -66,14 +58,14 @@ export async function getProfitPreview(
     const [paidInvoices, paidIncomeTx, paidExpenseTx, paidHonorariosTx] =
       await Promise.all([
         db.invoice.findMany({
-          where: { status: "PAID", ...invoiceCashDateWhere(cashWindow) },
+          where: { status: "PAID", ...cash.invoices },
           select: { amount: true },
         }),
         db.transaction.findMany({
           where: {
             type: "INCOME",
             status: "PAID",
-            ...transactionCashDateWhere(cashWindow),
+            ...cash.transactions,
           },
           select: { amount: true },
         }),
@@ -81,7 +73,7 @@ export async function getProfitPreview(
           where: {
             type: "EXPENSE",
             status: "PAID",
-            ...transactionCashDateWhere(cashWindow),
+            ...cash.transactions,
           },
           select: { amount: true },
         }),
@@ -89,7 +81,7 @@ export async function getProfitPreview(
           where: {
             type: "HONORARIOS",
             status: "PAID",
-            ...transactionCashDateWhere(cashWindow),
+            ...cash.transactions,
           },
           select: { amount: true },
         }),
@@ -101,7 +93,7 @@ export async function getProfitPreview(
     // Va fuera del Promise.all a proposito: una quinta consulta de Prisma ahi
     // dispara una inferencia de tipos que agota la memoria de TypeScript.
     const periodExpenses = await db.expense.findMany({
-      where: { date: { gte: start, lte: end } },
+      where: calendarDateWhere("date", range),
       select: { amount: true },
     });
 
@@ -286,6 +278,9 @@ export async function createDraftDistribution(
       return { success: false, error: "No autorizado" };
     }
 
+    // Un mes que no ha empezado no tiene utilidad que congelar.
+    requirePastOrCurrentPeriod({ year: input.year, month: input.month });
+
     // Prevent duplicate
     const existing = await db.profitDistribution.findUnique({
       where: { year_month: { year: input.year, month: input.month } },
@@ -352,6 +347,22 @@ export async function createDraftDistribution(
   }
 }
 
+/** Explica por qué una distribución no admitió el cambio pedido. */
+async function rejectedTransition(
+  id: string,
+  action: "aprobar" | "pagar" | "eliminar"
+): Promise<{ success: false; error: string }> {
+  const distribution = await db.profitDistribution.findUnique({ where: { id }, select: { status: true } });
+  if (!distribution) return { success: false, error: "Distribución no encontrada" };
+  return {
+    success: false,
+    error:
+      action === "eliminar"
+        ? "Solo se pueden eliminar distribuciones en estado borrador"
+        : `No se puede ${action} una distribución en estado ${distribution.status}`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Approve distribution (DRAFT → APPROVED)
 // ---------------------------------------------------------------------------
@@ -365,27 +376,16 @@ export async function approveDistribution(
       return { success: false, error: "No autorizado" };
     }
 
-    const distribution = await db.profitDistribution.findUnique({
-      where: { id },
-    });
-    if (!distribution) {
-      return { success: false, error: "Distribución no encontrada" };
-    }
-    if (distribution.status !== "DRAFT") {
-      return {
-        success: false,
-        error: `No se puede aprobar una distribución en estado ${distribution.status}`,
-      };
-    }
-
-    await db.profitDistribution.update({
-      where: { id },
+    // El cambio de estado es la propia condición: dos clics no aprueban dos veces.
+    const { count } = await db.profitDistribution.updateMany({
+      where: { id, status: "DRAFT" },
       data: {
         status: "APPROVED",
         approvedById: session.user.id,
         approvedAt: new Date(),
       },
     });
+    if (count === 0) return rejectedTransition(id, "aprobar");
 
     return { success: true, data: { id } };
   } catch (error) {
@@ -412,53 +412,48 @@ export async function payDistribution(
       return { success: false, error: "No autorizado" };
     }
 
-    const distribution = await db.profitDistribution.findUnique({
-      where: { id },
-      include: { items: true },
-    });
+    const now = new Date();
 
-    if (!distribution) {
-      return { success: false, error: "Distribución no encontrada" };
-    }
-    if (distribution.status !== "APPROVED") {
-      return {
-        success: false,
-        error: `No se puede pagar una distribución en estado ${distribution.status}`,
-      };
-    }
+    // Primero se toma la distribución (APPROVED → PAID) y después se crean los
+    // pagos, todo en una transacción. Un segundo clic espera, ya no la encuentra
+    // aprobada y no paga; si algo falla, no queda ni el estado ni los pagos.
+    const transactionsCreated = await db.$transaction(async (tx) => {
+      const { count } = await tx.profitDistribution.updateMany({
+        where: { id, status: "APPROVED" },
+        data: { status: "PAID", paidAt: now },
+      });
+      if (count === 0) return null;
 
-    // Create a Transaction HONORARIOS for each item inside a transaction
-    const result = await db.$transaction(async (tx) => {
-      const transactions: Array<{ id: string }> = [];
+      const distribution = await tx.profitDistribution.findUniqueOrThrow({
+        where: { id },
+        include: { items: true },
+      });
 
+      // Los montos son los aprobados: pagar en enero no recalcula diciembre.
       for (const item of distribution.items) {
-        const txCreated = await tx.transaction.create({
+        const payout = await tx.transaction.create({
           data: {
             amount: item.amount,
             type: "HONORARIOS",
             status: "PAID",
             description: `Utilidad ${getMonthName(distribution.month)} ${distribution.year}`,
             userId: item.userId,
+            createdAt: now,
+            paidAt: now,
           },
         });
 
         await tx.profitDistributionItem.update({
           where: { id: item.id },
-          data: { paidTransactionId: txCreated.id },
+          data: { paidTransactionId: payout.id },
         });
-
-        transactions.push({ id: txCreated.id });
       }
 
-      await tx.profitDistribution.update({
-        where: { id },
-        data: { status: "PAID", paidAt: new Date() },
-      });
-
-      return transactions;
+      return distribution.items.length;
     });
+    if (transactionsCreated === null) return rejectedTransition(id, "pagar");
 
-    return { success: true, data: { id, transactionsCreated: result.length } };
+    return { success: true, data: { id, transactionsCreated } };
   } catch (error) {
     return {
       success: false,
@@ -483,20 +478,10 @@ export async function deleteProfitDistribution(
       return { success: false, error: "No autorizado" };
     }
 
-    const distribution = await db.profitDistribution.findUnique({
-      where: { id },
-    });
-    if (!distribution) {
-      return { success: false, error: "Distribución no encontrada" };
-    }
-    if (distribution.status !== "DRAFT") {
-      return {
-        success: false,
-        error: "Solo se pueden eliminar distribuciones en estado borrador",
-      };
-    }
+    // La condición va en el borrado: si alguien la aprueba a la vez, no se pierde.
+    const { count } = await db.profitDistribution.deleteMany({ where: { id, status: "DRAFT" } });
+    if (count === 0) return rejectedTransition(id, "eliminar");
 
-    await db.profitDistribution.delete({ where: { id } });
     return { success: true, data: undefined };
   } catch (error) {
     return {

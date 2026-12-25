@@ -11,7 +11,8 @@ import type { ApiActor } from "./api-actor.ts";
 import { db } from "./db.ts";
 import { countsTowardTeamLateness } from "./content-task-lateness.ts";
 import { getReceivablesFromDb } from "./finance-transaction-service.ts";
-import { businessDayRange, businessMonthRange } from "./business-time.ts";
+import { businessDayRange } from "./business-time.ts";
+import { calendarDateWhere, currentPeriod, instantWhere, periodRange } from "./finance-periods.ts";
 
 const EDITOR_PENDING_STATUSES = new Set(["RECORDED", "EDITING", "REVIEW_CLIENT"]);
 const COMMUNITY_PENDING_STATUSES = new Set(["IDEA", "SCRIPT", "CLIENT_APPROVED"]);
@@ -79,7 +80,8 @@ export async function loadDashboard(actor: ApiActor): Promise<DashboardData> {
   const now = new Date();
   // Días y meses en hora de Ecuador: el servidor corre en UTC.
   const { start: todayStart, end: todayEnd } = businessDayRange(now);
-  const { start: monthStart } = businessMonthRange(now);
+  const monthRange = periodRange(currentPeriod(now));
+  const monthStart = monthRange.start;
   const fourDaysFromNow = new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000);
 
   const activeClientFilter: Prisma.ClientWhereInput = { status: { not: "INACTIVE" } };
@@ -133,13 +135,14 @@ export async function loadDashboard(actor: ApiActor): Promise<DashboardData> {
       : Promise.resolve([]),
     actor.role === "ADMIN"
       ? db.invoice.aggregate({
-          where: { status: "PAID", generatedAt: { gte: monthStart, lt: todayEnd } },
+          // El mes completo: una mensualidad cobrada antes de su día de pago ya cuenta.
+          where: { status: "PAID", ...calendarDateWhere("generatedAt", monthRange) },
           _sum: { amount: true },
         })
       : Promise.resolve({ _sum: { amount: null } }),
     actor.role === "ADMIN"
       ? db.transaction.aggregate({
-          where: { type: "INCOME", status: "PAID", createdAt: { gte: monthStart, lt: todayEnd } },
+          where: { type: "INCOME", status: "PAID", createdAt: instantWhere(monthRange) },
           _sum: { amount: true },
         })
       : Promise.resolve({ _sum: { amount: null } }),
@@ -162,7 +165,7 @@ export async function loadDashboard(actor: ApiActor): Promise<DashboardData> {
   if (!user) throw new Error("Dashboard actor does not exist");
 
   const receivablesResult = actor.role === "ADMIN"
-    ? await getReceivablesFromDb(actor.userId, now)
+    ? await getReceivablesFromDb(actor.userId, currentPeriod(now))
     : null;
   const authoritativeReceivable = receivablesResult?.success
     ? receivablesResult.data?.totalReceivable ?? 0

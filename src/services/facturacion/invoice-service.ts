@@ -109,6 +109,9 @@ export async function emitirFactura(
     const created = await tx.electronicInvoice.create({
       data: {
         claveAcceso,
+        // La misma fecha que lleva la clave de acceso: si el reloj cruza la
+        // medianoche entre ambas, el SRI rechaza el comprobante.
+        fechaEmision: fecha,
         secuencial: secuencialDisplay,
 
         clientId: datos.clientId,
@@ -244,6 +247,9 @@ export async function anularFactura(
   const nc = await tx.creditNote.create({
     data: {
       claveAcceso,
+      // La misma fecha que lleva la clave de acceso: si el reloj cruza la
+      // medianoche entre ambas, el SRI rechaza el comprobante.
+      fechaEmision: fecha,
       secuencial: secuencialDisplay,
       facturaOriginalId: facturaId,
       clientId: factura.clientId,

@@ -2,7 +2,18 @@
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { BUSINESS_TIME_ZONE, businessMonthRange, businessYearMonth } from "@/lib/business-time";
+import {
+  calendarDateWhere,
+  calendarDay,
+  currentPeriod,
+  ecuadorCalendarDate,
+  instantWhere,
+  parsePeriod,
+  periodKey,
+  periodLabel,
+  periodRange,
+  shiftPeriod,
+} from "./finance-periods.ts";
 import type { ApiResponse } from "@/types";
 
 function roundCurrency(value: number): number {
@@ -160,17 +171,11 @@ export async function getFinancialStatsFromDb(
     const isAdmin = userRole === "ADMIN";
     if (!userId) return { success: false, error: "No autenticado" };
 
-    const now = new Date();
-    // Mes de negocio en hora de Ecuador: el servidor corre en UTC y, sin esto,
-    // el último día del mes desde las 19:00 se calcula como el mes siguiente.
-    const currentMonthRange = businessMonthRange(now);
-    const prevMonthRange = businessMonthRange(now, -1);
-    const monthStart = currentMonthRange.start;
-    const monthEnd = new Date(currentMonthRange.end.getTime() - 1);
-    const prevMonthStart = prevMonthRange.start;
-    const prevMonthEnd = new Date(prevMonthRange.end.getTime() - 1);
-    const businessMonth = businessYearMonth(now);
-    const currentMonthLabel = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric", timeZone: BUSINESS_TIME_ZONE }).format(monthStart);
+    // Mes de negocio en hora de Ecuador, sin depender de la zona del servidor.
+    const businessMonth = currentPeriod();
+    const monthRange = periodRange(businessMonth);
+    const prevMonthRange = periodRange(shiftPeriod(businessMonth, -1));
+    const currentMonthLabel = periodLabel(businessMonth);
     let recurringClients: RecurringClientRow[] = [];
     let currentMonthClosures: ClosureClientRow[] = [];
 
@@ -205,10 +210,7 @@ export async function getFinancialStatsFromDb(
       ? db.invoice.findMany({
           where: {
             status: "PAID",
-            generatedAt: {
-              gte: monthStart,
-              lte: monthEnd,
-            },
+            ...calendarDateWhere("generatedAt", monthRange),
           },
           include: {
             client: true,
@@ -220,10 +222,7 @@ export async function getFinancialStatsFromDb(
       ? db.invoice.findMany({
           where: {
             status: "PAID",
-            generatedAt: {
-              gte: prevMonthStart,
-              lte: prevMonthEnd,
-            },
+            ...calendarDateWhere("generatedAt", prevMonthRange),
           },
           include: {
             client: true,
@@ -237,10 +236,7 @@ export async function getFinancialStatsFromDb(
         type: !isAdmin ? "HONORARIOS" : "INCOME",
         status: "PAID",
         ...(!isAdmin && userId ? { userId: userId } : {}),
-        createdAt: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        createdAt: instantWhere(monthRange),
       },
     });
 
@@ -249,30 +245,21 @@ export async function getFinancialStatsFromDb(
         type: !isAdmin ? "HONORARIOS" : "INCOME",
         status: "PAID",
         ...(!isAdmin && userId ? { userId: userId } : {}),
-        createdAt: {
-          gte: prevMonthStart,
-          lte: prevMonthEnd,
-        },
+        createdAt: instantWhere(prevMonthRange),
       },
     });
 
     // Obtener gastos
     const paidExpensesThisMonthPromise = db.expense.findMany({
       where: {
-        date: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        ...calendarDateWhere("date", monthRange),
         ...(!isAdmin && userId ? { paidByUserId: userId } : {}),
       },
     });
 
     const paidExpensesPrevMonthPromise = db.expense.findMany({
       where: {
-        date: {
-          gte: prevMonthStart,
-          lte: prevMonthEnd,
-        },
+        ...calendarDateWhere("date", prevMonthRange),
         ...(!isAdmin && userId ? { paidByUserId: userId } : {}),
       },
     });
@@ -283,10 +270,7 @@ export async function getFinancialStatsFromDb(
           where: {
             type: "HONORARIOS",
             status: "PAID",
-            createdAt: {
-              gte: monthStart,
-              lte: monthEnd,
-            },
+            createdAt: instantWhere(monthRange),
           },
         })
       : Promise.resolve([]);
@@ -296,10 +280,7 @@ export async function getFinancialStatsFromDb(
           where: {
             type: "HONORARIOS",
             status: "PAID",
-            createdAt: {
-              gte: prevMonthStart,
-              lte: prevMonthEnd,
-            },
+            createdAt: instantWhere(prevMonthRange),
           },
         })
       : Promise.resolve([]);
@@ -311,10 +292,7 @@ export async function getFinancialStatsFromDb(
         type: "EXPENSE",
         status: "PAID",
         ...(!isAdmin && userId ? { assignedToId: userId } : {}),
-        createdAt: {
-          gte: monthStart,
-          lte: monthEnd,
-        },
+        createdAt: instantWhere(monthRange),
       },
       include: {
         assignedTo: {
@@ -330,10 +308,7 @@ export async function getFinancialStatsFromDb(
         type: "EXPENSE",
         status: "PAID",
         ...(!isAdmin && userId ? { assignedToId: userId } : {}),
-        createdAt: {
-          gte: prevMonthStart,
-          lte: prevMonthEnd,
-        },
+        createdAt: instantWhere(prevMonthRange),
       },
       include: {
         assignedTo: {
@@ -349,7 +324,7 @@ export async function getFinancialStatsFromDb(
       ? db.transaction.findMany({
           where: {
             type: "EXPENSE",
-            createdAt: { gte: monthStart, lte: monthEnd },
+            createdAt: instantWhere(monthRange),
           },
           select: { amount: true },
         })
@@ -359,7 +334,7 @@ export async function getFinancialStatsFromDb(
       ? db.transaction.findMany({
           where: {
             type: "EXPENSE",
-            createdAt: { gte: prevMonthStart, lte: prevMonthEnd },
+            createdAt: instantWhere(prevMonthRange),
           },
           select: { amount: true },
         })
@@ -475,6 +450,8 @@ export async function getFinancialStatsFromDb(
       const prevWeekEnd = new Date();
       prevWeekEnd.setDate(prevWeekEnd.getDate() - 7);
 
+      // Lo que se debe hoy, sea del mes que sea: cambiar de mes o de año no
+      // salda un reembolso.
       const pendingExpenseTransactionsPromise = db.transaction.findMany({
         where: {
           type: "EXPENSE",
@@ -482,14 +459,6 @@ export async function getFinancialStatsFromDb(
           ...(isAdmin
             ? { assignedToId: { not: null } }
             : { assignedToId: userId }),
-          ...(isAdmin
-            ? {
-                createdAt: {
-                  gte: monthStart,
-                  lte: monthEnd,
-                },
-              }
-            : {}),
         },
       });
 
@@ -502,7 +471,6 @@ export async function getFinancialStatsFromDb(
             : { assignedToId: userId }),
           createdAt: isAdmin
             ? {
-                gte: monthStart,
                 lte: prevWeekEnd,
               }
             : {
@@ -516,14 +484,6 @@ export async function getFinancialStatsFromDb(
         where: {
           reimbursed: false,
           ...(isAdmin ? { paidByUserId: { not: null } } : { paidByUserId: userId }),
-          ...(isAdmin
-            ? {
-                date: {
-                  gte: monthStart,
-                  lte: monthEnd,
-                },
-              }
-            : {}),
         },
       });
 
@@ -533,7 +493,6 @@ export async function getFinancialStatsFromDb(
           ...(isAdmin ? { paidByUserId: { not: null } } : { paidByUserId: userId }),
           date: isAdmin
             ? {
-                gte: monthStart,
                 lte: prevWeekEnd,
               }
             : {
@@ -549,10 +508,7 @@ export async function getFinancialStatsFromDb(
           type: "HONORARIOS",
           status: "PAID",
           userId,
-          createdAt: {
-            gte: monthStart,
-            lte: monthEnd,
-          },
+          createdAt: instantWhere(monthRange),
         },
       });
 
@@ -561,10 +517,7 @@ export async function getFinancialStatsFromDb(
           type: "HONORARIOS",
           status: "PAID",
           userId,
-          createdAt: {
-            gte: prevMonthStart,
-            lte: prevMonthEnd,
-          },
+          createdAt: instantWhere(prevMonthRange),
         },
       });
 
@@ -789,8 +742,7 @@ export async function getFinancialStatsFromDb(
     if (isAdmin) {
       // Función para obtener el número de semana del mes (1-4)
       const getWeekOfMonth = (date: Date): number => {
-        const dayOfMonth = date.getDate();
-        return Math.ceil(dayOfMonth / 7);
+        return Math.ceil(calendarDay(date).day / 7);
       };
 
       // Combinar todos los gastos del mes actual
@@ -801,12 +753,12 @@ export async function getFinancialStatsFromDb(
           amount: e.amount,
         })),
         ...paidExpenseTransactionsThisMonth.map((t) => ({
-          date: t.createdAt,
+          date: ecuadorCalendarDate(t.createdAt),
           category: t.category || "Otros",
           amount: t.amount,
         })),
         ...paidHonorariosThisMonth.map((t) => ({
-          date: t.createdAt,
+          date: ecuadorCalendarDate(t.createdAt),
           category: "Honorarios",
           amount: t.amount,
         })),
@@ -901,25 +853,10 @@ export async function getExpensesStatsFromDb(filters?: {
       };
     }
 
-    let monthStart: Date;
-    let monthEnd: Date;
+    const period = filters?.month && filters.month !== "all" ? parsePeriod(filters.month) : currentPeriod();
+    if (!period) return { success: false, error: "El mes no es válido" };
 
-    if (filters?.month && filters.month !== "all") {
-      const [year, month] = filters.month.split("-").map(Number);
-      monthStart = new Date(year, month - 1, 1);
-      monthEnd = new Date(year, month, 0, 23, 59, 59, 999);
-    } else {
-      const now = new Date();
-      monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-    }
-
-    const expenseWhere: any = {
-      date: {
-        gte: monthStart,
-        lte: monthEnd,
-      },
-    };
+    const expenseWhere: any = calendarDateWhere("date", periodRange(period));
 
     if (isAdmin && filters?.userId && filters.userId !== "all") {
       expenseWhere.paidByUserId = filters.userId;
@@ -952,15 +889,7 @@ export async function getExpensesStatsFromDb(filters?: {
       .filter((exp) => exp.paidByUserId && !exp.reimbursed)
       .reduce((sum, exp) => sum + exp.amount, 0);
 
-    const prevMonthStart = new Date(monthStart);
-    prevMonthStart.setMonth(prevMonthStart.getMonth() - 1);
-    const prevMonthEnd = new Date(monthStart);
-    prevMonthEnd.setDate(prevMonthEnd.getDate() - 1);
-    prevMonthEnd.setHours(23, 59, 59, 999);
-
-    const prevMonthWhere: any = {
-      date: { gte: prevMonthStart, lte: prevMonthEnd },
-    };
+    const prevMonthWhere: any = calendarDateWhere("date", periodRange(shiftPeriod(period, -1)));
     if (isAdmin && filters?.userId && filters.userId !== "all") {
       prevMonthWhere.paidByUserId = filters.userId;
     } else if (!isAdmin) {
@@ -1048,30 +977,16 @@ export async function getGlobalProfitabilityStatsFromDb(): Promise<
   ApiResponse<GlobalProfitabilityStatsData>
 > {
   try {
-    const now = new Date();
-
-    const months: Array<{ year: number; month: number; start: Date; end: Date }> = [];
-    for (let i = 5; i >= 0; i--) {
-      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const start = new Date(date.getFullYear(), date.getMonth(), 1);
-      const end = new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
-      months.push({
-        year: date.getFullYear(),
-        month: date.getMonth(),
-        start,
-        end,
-      });
-    }
+    const current = currentPeriod();
+    const months = [5, 4, 3, 2, 1, 0].map((monthsAgo) => shiftPeriod(current, -monthsAgo));
 
     const monthlyData: MonthlyProfitability[] = await Promise.all(
-      months.map(async ({ year, month, start, end }) => {
+      months.map(async (period) => {
+        const range = periodRange(period);
         const incomeInvoices = await db.invoice.findMany({
           where: {
             status: "PAID",
-            generatedAt: {
-              gte: start,
-              lte: end,
-            },
+            ...calendarDateWhere("generatedAt", range),
           },
         });
 
@@ -1079,10 +994,7 @@ export async function getGlobalProfitabilityStatsFromDb(): Promise<
           where: {
             type: "INCOME",
             status: "PAID",
-            createdAt: {
-              gte: start,
-              lte: end,
-            },
+            createdAt: instantWhere(range),
           },
         });
 
@@ -1090,24 +1002,15 @@ export async function getGlobalProfitabilityStatsFromDb(): Promise<
           incomeInvoices.reduce((sum, inv) => sum + inv.amount, 0) +
           incomeTransactions.reduce((sum, t) => sum + t.amount, 0);
 
-        const expenses = await db.expense.findMany({
-          where: {
-            date: {
-              gte: start,
-              lte: end,
-            },
-            reimbursed: true,
-          },
-        });
+        // Todos los gastos del mes, reembolsados o no, como en el resumen mensual:
+        // los que paga la cuenta de la empresa nunca se marcan como reembolsados.
+        const expenses = await db.expense.findMany({ where: calendarDateWhere("date", range) });
 
         const expenseTransactions = await db.transaction.findMany({
           where: {
             type: "EXPENSE",
             status: "PAID",
-            createdAt: {
-              gte: start,
-              lte: end,
-            },
+            createdAt: instantWhere(range),
           },
         });
 
@@ -1115,10 +1018,7 @@ export async function getGlobalProfitabilityStatsFromDb(): Promise<
           where: {
             type: "HONORARIOS",
             status: "PAID",
-            createdAt: {
-              gte: start,
-              lte: end,
-            },
+            createdAt: instantWhere(range),
           },
         });
 
@@ -1145,8 +1045,8 @@ export async function getGlobalProfitabilityStatsFromDb(): Promise<
         ];
 
         return {
-          month: `${monthNames[month]} ${year}`,
-          monthKey: `${year}-${String(month + 1).padStart(2, "0")}`,
+          month: `${monthNames[period.month - 1]} ${period.year}`,
+          monthKey: periodKey(period),
           income,
           expenses: expensesTotal,
           profit,

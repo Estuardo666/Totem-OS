@@ -29,6 +29,7 @@ import {
   anularFacturaAction,
   cancelarFacturaLocalAction,
 } from "@/actions/admin/facturacion/facturas";
+import { sriDisplayDate } from "@/lib/sri/ecuador-date";
 
 interface FacturaDetalle {
   id: string;
@@ -214,7 +215,7 @@ export default function DetalleFacturaPage() {
                 {factura.estado.replace(/_/g, " ")}
               </p>
               {factura.fechaAutorizacion && (
-                <p className="text-sm">Autorizada: {new Date(factura.fechaAutorizacion).toLocaleString("es-EC")}</p>
+                <p className="text-sm">Autorizada: {new Date(factura.fechaAutorizacion).toLocaleString("es-EC", { timeZone: "America/Guayaquil" })}</p>
               )}
               {factura.numeroAutorizacion && (
                 <div className="flex items-center gap-2 mt-1">
@@ -299,7 +300,7 @@ export default function DetalleFacturaPage() {
             </CardHeader>
             <CardContent>
               <p>Número: {factura.secuencial}</p>
-              <p>Emisión: {new Date(factura.fechaEmision).toLocaleDateString("es-EC")}</p>
+              <p>Emisión: {sriDisplayDate(new Date(factura.fechaEmision))}</p>
               <p>Forma de pago: {factura.formaPagoCodigo}</p>
               {factura.formaPagoPlazo && <p>Plazo: {factura.formaPagoPlazo}</p>}
             </CardContent>
@@ -469,7 +470,7 @@ function TimelineStep({
       <div className={`mt-1 h-3 w-3 rounded-full ${color} flex-shrink-0`} />
       <div>
         <p className={`text-sm font-medium ${active ? "text-foreground" : "text-muted-foreground"}`}>{label}</p>
-        {date && <p className="text-xs text-muted-foreground">{new Date(date).toLocaleString("es-EC")}</p>}
+        {date && <p className="text-xs text-muted-foreground">{new Date(date).toLocaleString("es-EC", { timeZone: "America/Guayaquil" })}</p>}
       </div>
     </div>
   );

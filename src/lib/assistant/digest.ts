@@ -17,6 +17,8 @@ import { countsTowardTeamLateness, getLatenessOwner } from "@/lib/content-task-l
 import { getAssistantModel } from "./config";
 import { buildAnalysisTools } from "./analysis-tools";
 import { buildAssistantTools, type AssistantUser } from "./tools";
+import { calendarDateWhere, currentPeriod, ecuadorCalendarDate, periodRange, shiftPeriod } from "@/lib/finance-periods";
+import { periodCashWhere } from "@/lib/finance-treasury-logic";
 
 const round = (n: number) => Math.round(n * 100) / 100;
 const DAY = 86_400_000;
@@ -40,22 +42,16 @@ export const digestSchema = z.object({
 
 export type Digest = z.infer<typeof digestSchema> & { generadoEn: string };
 
-/** Rango [inicio, fin) del mes con desplazamiento, en hora de Ecuador (UTC-5). */
-function monthRange(offset = 0) {
-  const now = new Date(Date.now() - 5 * 3600 * 1000);
-  const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
-  const y = first.getUTCFullYear();
-  const m = first.getUTCMonth();
-  return { start: new Date(Date.UTC(y, m, 1, 5)), end: new Date(Date.UTC(y, m + 1, 1, 5)) };
-}
-
+/** Cobros y pagos por su fecha real; gastos por su día de calendario. */
 async function sumMonth(offset: number) {
-  const { start, end } = monthRange(offset);
+  const range = periodRange(shiftPeriod(currentPeriod(), offset));
+  const { start, end } = range;
+  const cash = periodCashWhere(range);
   const [invoices, income, expenses, outflows] = await Promise.all([
-    db.invoice.aggregate({ where: { status: "PAID", paidAt: { gte: start, lt: end } }, _sum: { amount: true } }),
-    db.transaction.aggregate({ where: { type: "INCOME", status: "PAID", createdAt: { gte: start, lt: end } }, _sum: { amount: true } }),
-    db.expense.aggregate({ where: { date: { gte: start, lt: end } }, _sum: { amount: true } }),
-    db.transaction.aggregate({ where: { type: { in: ["EXPENSE", "HONORARIOS"] }, status: "PAID", createdAt: { gte: start, lt: end } }, _sum: { amount: true } }),
+    db.invoice.aggregate({ where: { status: "PAID", ...cash.invoices }, _sum: { amount: true } }),
+    db.transaction.aggregate({ where: { type: "INCOME", status: "PAID", ...cash.transactions }, _sum: { amount: true } }),
+    db.expense.aggregate({ where: calendarDateWhere("date", range), _sum: { amount: true } }),
+    db.transaction.aggregate({ where: { type: { in: ["EXPENSE", "HONORARIOS"] }, status: "PAID", ...cash.transactions }, _sum: { amount: true } }),
   ]);
   const ingresos = (invoices._sum.amount ?? 0) + (income._sum.amount ?? 0);
   const egresos = (expenses._sum.amount ?? 0) + (outflows._sum.amount ?? 0);
@@ -143,7 +139,7 @@ function buildDigestSkills(user: AssistantUser) {
             estado: t.status,
           })),
           proximos7Dias: upcoming.length,
-          proximas: upcoming.slice(0, 5).map((t) => ({ titulo: t.title, cliente: t.client.name, vence: t.dueDate!.toISOString().slice(0, 10) })),
+          proximas: upcoming.slice(0, 5).map((t) => ({ titulo: t.title, cliente: t.client.name, vence: ecuadorCalendarDate(t.dueDate!).toISOString().slice(0, 10) })),
           estancadasEnRevisionMas48h: stuck,
         };
       },

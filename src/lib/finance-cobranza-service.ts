@@ -4,10 +4,11 @@
  */
 
 import { db } from "@/lib/db";
-import { addDays } from "date-fns";
 import { enqueueClientGroupWhatsApp, enqueueWhatsApp, normalizePhone } from "@/lib/whatsapp/enqueue";
 import { getWhatsAppConfig } from "@/lib/whatsapp/config";
 import { paymentReminderText } from "@/lib/whatsapp/templates";
+import { businessDayRange } from "@/lib/business-time";
+import { calendarDateBeforeWhere, calendarDaysBetween, ecuadorCalendarDate, toCalendarDate } from "@/lib/finance-periods";
 
 interface CobranzaResult {
   overdueCount: number;
@@ -15,19 +16,24 @@ interface CobranzaResult {
   alertsSent: number;
 }
 
+/**
+ * `Invoice.dueDate` es un día de calendario guardado a medianoche UTC. Leído
+ * como momento son las 19:00 del día anterior en Ecuador, y la factura vencía
+ * (y se avisaba) un día antes. Aquí vence cuando ese día ya terminó.
+ */
+function dueBefore(daysAgo: number, now: Date) {
+  const startOfToday = businessDayRange(now).start;
+  return calendarDateBeforeWhere("dueDate", new Date(startOfToday.getTime() - daysAgo * 86_400_000));
+}
+
+const daysPastDue = (dueDate: Date | null, now: Date) =>
+  dueDate ? calendarDaysBetween(dueDate, ecuadorCalendarDate(now)) : 0;
+
 /** Encola recordatorios de cliente; la cola permanece cerrada si el bot está pausado. */
 export async function enqueueWhatsAppPaymentReminders(now = new Date()) {
   const config = await getWhatsAppConfig();
   if (config.paused || !config.clientsEnabled) return { checked: 0, enqueued: 0, skipped: "disabled" as const };
 
-  // Compare calendar days in Ecuador, independent of the database/server timezone.
-  const today = new Date(now.getTime() - 5 * 60 * 60 * 1000);
-  today.setUTCHours(0, 0, 0, 0);
-  const dateOffset = (date: Date) => {
-    const local = new Date(date.getTime() - 5 * 60 * 60 * 1000);
-    local.setUTCHours(0, 0, 0, 0);
-    return Math.round((local.getTime() - today.getTime()) / 86_400_000);
-  };
   const from = new Date(now.getTime() - 3 * 86_400_000 - 24 * 60 * 60 * 1000);
   const through = new Date(now.getTime() + 4 * 86_400_000);
   const invoices = await db.invoice.findMany({
@@ -37,15 +43,10 @@ export async function enqueueWhatsAppPaymentReminders(now = new Date()) {
   let enqueued = 0;
   for (const invoice of invoices) {
     if (!invoice.dueDate) continue;
-    const delta = dateOffset(invoice.dueDate);
-    const overdueHours = now.getTime() - invoice.dueDate.getTime();
-    const stage = delta === 3
-      ? "before"
-      : delta === 0
-        ? "due"
-        : delta <= -3 && overdueHours >= 72 * 60 * 60 * 1000
-          ? "after72h"
-          : null;
+    const pastDue = daysPastDue(invoice.dueDate, now);
+    // Si el vencimiento tiene hora, además deben haber pasado 72 horas reales.
+    const has72hElapsed = now.getTime() - invoice.dueDate.getTime() >= 72 * 60 * 60 * 1000;
+    const stage = pastDue === -3 ? "before" : pastDue === 0 ? "due" : pastDue >= 3 && has72hElapsed ? "after72h" : null;
     if (!stage) continue;
     const personal = invoice.client.paymentReminderTarget === "PERSONAL";
     const dedupeKey = `pay:${invoice.id}:${stage}`;
@@ -53,7 +54,7 @@ export async function enqueueWhatsAppPaymentReminders(now = new Date()) {
     const body = paymentReminderText({
       clientName: invoice.client.name,
       timing,
-      dueDate: invoice.dueDate.toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" }),
+      dueDate: toCalendarDate(invoice.dueDate).toLocaleDateString("es-EC", { timeZone: "UTC" }),
       amount: invoice.amount,
       isGroup: !personal,
       amountsInGroups: config.amountsInGroups,
@@ -91,9 +92,7 @@ export async function checkAndMarkOverdueInvoices(): Promise<CobranzaResult> {
     const overdueInvoices = await db.invoice.findMany({
       where: {
         status: { in: ["PENDING", "SENT"] },
-        dueDate: {
-          lt: today,
-        },
+        ...dueBefore(0, today),
       },
       include: {
         client: {
@@ -111,21 +110,15 @@ export async function checkAndMarkOverdueInvoices(): Promise<CobranzaResult> {
     // 2. Marcar como OVERDUE y notificar
     for (const invoice of overdueInvoices) {
       try {
-        // Actualizar estado a OVERDUE
-        await db.invoice.update({
-          where: { id: invoice.id },
-          data: {
-            status: "OVERDUE",
-            updatedAt: new Date(),
-          },
+        // Solo si sigue pendiente: alguien pudo cobrarla desde la lectura.
+        const { count } = await db.invoice.updateMany({
+          where: { id: invoice.id, status: { in: ["PENDING", "SENT"] } },
+          data: { status: "OVERDUE" },
         });
+        if (count === 0) continue;
 
         // Enviar notificación a admins
-        const daysOverdue = invoice.dueDate 
-          ? Math.floor(
-              (today.getTime() - invoice.dueDate.getTime()) / (1000 * 60 * 60 * 24)
-            )
-          : 0;
+        const daysOverdue = daysPastDue(invoice.dueDate, today);
 
         const { sendNotification } = await import("@/lib/system-notifications");
         const admins = await db.user.findMany({
@@ -172,7 +165,6 @@ export async function checkAndMarkOverdueInvoices(): Promise<CobranzaResult> {
  */
 export async function checkPaymentAlerts72Hours(): Promise<CobranzaResult> {
   const today = new Date();
-  const threshold72h = addDays(today, -3); // -3 días = 72 horas
 
   const result: CobranzaResult = {
     overdueCount: 0,
@@ -185,9 +177,7 @@ export async function checkPaymentAlerts72Hours(): Promise<CobranzaResult> {
     const criticalInvoices = await db.invoice.findMany({
       where: {
         status: "OVERDUE",
-        dueDate: {
-          lt: threshold72h,
-        },
+        ...dueBefore(2, today), // venció hace 3 días o más
       },
       include: {
         client: {
@@ -205,11 +195,7 @@ export async function checkPaymentAlerts72Hours(): Promise<CobranzaResult> {
     // 2. Enviar alertas críticas
     for (const invoice of criticalInvoices) {
       try {
-        const daysOverdue = invoice.dueDate
-          ? Math.floor(
-              (today.getTime() - invoice.dueDate.getTime()) / (1000 * 60 * 60 * 24)
-            )
-          : 0;
+        const daysOverdue = daysPastDue(invoice.dueDate, today);
 
         const { sendNotification } = await import("@/lib/system-notifications");
         const { sendPushNotification } = await import("@/lib/system-push");
@@ -260,7 +246,6 @@ export async function checkPaymentAlerts72Hours(): Promise<CobranzaResult> {
 export async function getCobranzaSummary() {
   try {
     const today = new Date();
-    const threshold72h = addDays(today, -3);
 
     // Resumen por estado
     const [pendingCount, sentCount, overdueCount, overdueSum, critical72hCount, critical72hSum] = await Promise.all([
@@ -274,13 +259,13 @@ export async function getCobranzaSummary() {
       db.invoice.count({
         where: {
           status: "OVERDUE",
-          dueDate: { lt: threshold72h },
+          ...dueBefore(2, today),
         },
       }),
       db.invoice.aggregate({
         where: {
           status: "OVERDUE",
-          dueDate: { lt: threshold72h },
+          ...dueBefore(2, today),
         },
         _sum: { amount: true },
       }),

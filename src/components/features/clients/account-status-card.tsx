@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DollarSign } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/currency-format";
+import { toCalendarDate } from "@/lib/finance-periods";
 
 interface AccountStatusCardProps {
   financial: {
@@ -77,9 +78,9 @@ export function AccountStatusCard({
             {financial.currentMonthInvoice.dueDate && (
               <p className="text-xs text-muted-foreground">
                 Vencimiento:{" "}
-                {new Date(financial.currentMonthInvoice.dueDate).toLocaleDateString(
+                {toCalendarDate(new Date(financial.currentMonthInvoice.dueDate)).toLocaleDateString(
                   "es-ES",
-                  { day: "2-digit", month: "long", year: "numeric" }
+                  { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" }
                 )}
               </p>
             )}
