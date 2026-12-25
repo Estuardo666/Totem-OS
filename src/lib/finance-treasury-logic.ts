@@ -1,3 +1,5 @@
+import { calendarDateWhere, instantWhere, type PeriodRange } from "./finance-periods.ts";
+
 export type TreasuryPositionInput = {
   collectedCash: number;
   directCashOut: number;
@@ -42,7 +44,7 @@ export function calculateTreasuryPosition(input: TreasuryPositionInput) {
   };
 }
 
-export type DateWindow = { gte: Date; lte: Date };
+export type DateWindow = { gte: Date; lte: Date } | { gte: Date; lt: Date };
 
 /**
  * Caja = fecha real del movimiento. Una transacción de un mes anterior
@@ -54,6 +56,22 @@ export function transactionCashDateWhere(window: DateWindow) {
   return { OR: [{ paidAt: window }, { paidAt: null, createdAt: window }] };
 }
 
-export function invoiceCashDateWhere(window: DateWindow) {
-  return { OR: [{ paidAt: window }, { paidAt: null, generatedAt: window }] };
+/**
+ * `generatedAt` puede ser una fecha de calendario (medianoche UTC): `accrual`
+ * es el filtro que la lee como tal.
+ */
+export function invoiceCashDateWhere<Accrual extends object = { generatedAt: DateWindow }>(
+  window: DateWindow,
+  accrual: Accrual = { generatedAt: window } as unknown as Accrual
+) {
+  return { OR: [{ paidAt: window }, { paidAt: null, ...accrual }] };
+}
+
+/** Filtros de caja de un período: el dinero que entró o salió dentro de él. */
+export function periodCashWhere(range: PeriodRange) {
+  const window = instantWhere(range);
+  return {
+    transactions: transactionCashDateWhere(window),
+    invoices: invoiceCashDateWhere(window, calendarDateWhere("generatedAt", range)),
+  };
 }

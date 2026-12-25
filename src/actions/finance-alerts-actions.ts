@@ -10,8 +10,16 @@ import {
   isBudgetDeviationExceeded,
   isExpenseAnomaly,
   isProfitabilityDropExceeded,
-  toMonthKey,
 } from "@/lib/finance-alerts";
+import {
+  calendarDateWhere,
+  currentPeriod,
+  instantWhere,
+  periodKey,
+  periodRange,
+  shiftPeriod,
+  type Period,
+} from "@/lib/finance-periods";
 import type { ApiResponse } from "@/types";
 type FinanceAlertData = {
   id: string;
@@ -305,35 +313,30 @@ export async function updateFinanceAlertStatus(
   }
 }
 
-function getMonthRange(date: Date) {
-  const start = new Date(date.getFullYear(), date.getMonth(), 1);
-  const end = new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
-  return { start, end };
-}
-
-async function getMonthlyIncomeExpenses(date: Date) {
-  const { start, end } = getMonthRange(date);
+async function getMonthlyIncomeExpenses(period: Period) {
+  const range = periodRange(period);
+  const accrued = instantWhere(range);
 
   const [invoiceSum, incomeTransactionSum, expenseSum, expenseTransactionSum, honorariosSum] =
     await Promise.all([
       db.invoice.aggregate({
-        where: { status: "PAID", generatedAt: { gte: start, lte: end } },
+        where: { status: "PAID", ...calendarDateWhere("generatedAt", range) },
         _sum: { amount: true },
       }),
       db.transaction.aggregate({
-        where: { type: "INCOME", status: "PAID", createdAt: { gte: start, lte: end } },
+        where: { type: "INCOME", status: "PAID", createdAt: accrued },
         _sum: { amount: true },
       }),
       db.expense.aggregate({
-        where: { date: { gte: start, lte: end } },
+        where: calendarDateWhere("date", range),
         _sum: { amount: true },
       }),
       db.transaction.aggregate({
-        where: { type: "EXPENSE", status: "PAID", createdAt: { gte: start, lte: end } },
+        where: { type: "EXPENSE", status: "PAID", createdAt: accrued },
         _sum: { amount: true },
       }),
       db.transaction.aggregate({
-        where: { type: "HONORARIOS", status: "PAID", createdAt: { gte: start, lte: end } },
+        where: { type: "HONORARIOS", status: "PAID", createdAt: accrued },
         _sum: { amount: true },
       }),
     ]);
@@ -358,7 +361,8 @@ export async function evaluateFinanceAlerts(): Promise<ApiResponse<{ alerts: Fin
     const rules = await db.financeAlertRule.findMany({ where: { enabled: true } });
 
     const now = new Date();
-    const monthKey = toMonthKey(now);
+    const period = currentPeriod(now);
+    const monthKey = periodKey(period);
     const alerts: FinanceAlertData[] = [];
 
     const globalBudgetConfig = await db.globalConfig.findUnique({
@@ -420,7 +424,7 @@ export async function evaluateFinanceAlerts(): Promise<ApiResponse<{ alerts: Fin
     const budgetRule = rules.find((rule: FinanceAlertRuleData) => rule.key === "budget_deviation");
     if (budgetRule) {
       const config = parseRuleConfig(budgetRule);
-      const { expenses } = await getMonthlyIncomeExpenses(now);
+      const { expenses } = await getMonthlyIncomeExpenses(period);
       const monthlyBudget = config.monthlyBudget && config.monthlyBudget > 0
         ? config.monthlyBudget
         : globalMonthlyBudget;
@@ -449,13 +453,12 @@ export async function evaluateFinanceAlerts(): Promise<ApiResponse<{ alerts: Fin
     if (profitabilityRule) {
       const config = parseRuleConfig(profitabilityRule);
       const lookbackMonths = config.lookbackMonths ?? 3;
-      const currentStats = await getMonthlyIncomeExpenses(now);
+      const currentStats = await getMonthlyIncomeExpenses(period);
       const currentMargin = calculateProfitMargin(currentStats.income, currentStats.expenses);
 
       const historicalMargins: number[] = [];
       for (let i = 1; i <= lookbackMonths; i += 1) {
-        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const stats = await getMonthlyIncomeExpenses(date);
+        const stats = await getMonthlyIncomeExpenses(shiftPeriod(period, -i));
         historicalMargins.push(calculateProfitMargin(stats.income, stats.expenses));
       }
 
@@ -531,12 +534,11 @@ export async function evaluateFinanceAlerts(): Promise<ApiResponse<{ alerts: Fin
     if (anomalyRule) {
       const config = parseRuleConfig(anomalyRule);
       const lookbackMonths = config.lookbackMonths ?? 3;
-      const currentStats = await getMonthlyIncomeExpenses(now);
+      const currentStats = await getMonthlyIncomeExpenses(period);
 
       const historicalExpenses: number[] = [];
       for (let i = 1; i <= lookbackMonths; i += 1) {
-        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const stats = await getMonthlyIncomeExpenses(date);
+        const stats = await getMonthlyIncomeExpenses(shiftPeriod(period, -i));
         historicalExpenses.push(stats.expenses);
       }
 
@@ -567,11 +569,9 @@ export async function evaluateFinanceAlerts(): Promise<ApiResponse<{ alerts: Fin
     const optimizationRule = rules.find((rule: FinanceAlertRuleData) => rule.key === "cost_optimization");
     if (optimizationRule) {
       const config = parseRuleConfig(optimizationRule);
-      const { start, end } = getMonthRange(now);
-
       const groupedExpenses = await db.expense.groupBy({
         by: ["category"],
-        where: { date: { gte: start, lte: end } },
+        where: calendarDateWhere("date", periodRange(period)),
         _sum: { amount: true },
       });
 

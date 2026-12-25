@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { comparePeriods, currentPeriod, parsePeriod, type Period } from "@/lib/finance-periods";
 import type {
   BillingExceptionRow,
   MonthlyFinancialSummaryData,
@@ -9,77 +10,11 @@ import type {
   ReceivableRisk,
 } from "@/lib/finance-monthly-summary-types";
 
-export function getMonthStart(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-export function getMonthEnd(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
-}
-
-// La agencia opera en Ecuador (UTC-5 fijo, sin horario de verano). El servidor
-// corre en UTC, así que un registro hecho el 30 a las 20:00 cae el día 1 en UTC.
-// Este rango corta el mes a medianoche de Ecuador para las consultas por fecha.
-const BUSINESS_UTC_OFFSET_HOURS = 5;
-
-export function getBusinessMonthRange(date: Date) {
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  return {
-    start: new Date(Date.UTC(year, month, 1, BUSINESS_UTC_OFFSET_HOURS)),
-    end: new Date(Date.UTC(year, month + 1, 1, BUSINESS_UTC_OFFSET_HOURS) - 1),
-  };
-}
-
-export function formatMonthValue(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  return `${date.getFullYear()}-${month}`;
-}
-
-export function resolveSummaryMonth(monthValue?: string | null) {
-  const currentMonth = getMonthStart(new Date());
-
-  if (!monthValue) {
-    return currentMonth;
-  }
-
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monthValue.trim());
-  if (!match) {
-    return currentMonth;
-  }
-
-  const parsed = new Date(Number(match[1]), Number(match[2]) - 1, 1);
-  return parsed.getTime() > currentMonth.getTime() ? currentMonth : parsed;
-}
-
-export function getSummaryCutoffDate(monthStart: Date) {
-  const currentMonth = getMonthStart(new Date());
-  if (monthStart.getTime() === currentMonth.getTime()) {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  }
-
-  return new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
-}
-
-function getLastDayOfMonth(year: number, monthIndex: number) {
-  return new Date(year, monthIndex + 1, 0).getDate();
-}
-
-function addMonths(date: Date, months: number) {
-  return new Date(date.getFullYear(), date.getMonth() + months, 1);
-}
-
-export function getRecurringStartMonth(createdAt: Date, paymentDay: number) {
-  const candidate = getMonthStart(createdAt);
-  const scheduledDay = Math.min(paymentDay, getLastDayOfMonth(candidate.getFullYear(), candidate.getMonth()));
-  const firstDueDate = new Date(candidate.getFullYear(), candidate.getMonth(), scheduledDay, 23, 59, 59, 999);
-
-  if (createdAt.getTime() > firstDueDate.getTime()) {
-    return addMonths(candidate, 1);
-  }
-
-  return candidate;
+/** Mes pedido, o el actual si no se pide ninguno, no es válido o es futuro. */
+export function resolveSummaryPeriod(monthValue?: string | null): Period {
+  const current = currentPeriod();
+  const requested = parsePeriod(monthValue);
+  return requested && comparePeriods(requested, current) < 0 ? requested : current;
 }
 
 export function toPercent(numerator: number, denominator: number) {
@@ -92,17 +27,13 @@ export async function getBillingExceptions(clientIds: string[], year: number, mo
     return [] as BillingExceptionRow[];
   }
 
-  try {
-    return await db.$queryRaw<Array<BillingExceptionRow>>`
-      SELECT "clientId", "month", "year", "type", "overrideAmount"
-      FROM "ClientBillingException"
-      WHERE "clientId" IN (${Prisma.join(clientIds)})
-        AND "year" = ${year}
-        AND "month" = ${month}
-    `;
-  } catch {
-    return [] as BillingExceptionRow[];
-  }
+  return db.$queryRaw<Array<BillingExceptionRow>>`
+    SELECT "clientId", "month", "year", "type", "overrideAmount"
+    FROM "ClientBillingException"
+    WHERE "clientId" IN (${Prisma.join(clientIds)})
+      AND "year" = ${year}
+      AND "month" = ${month}
+  `;
 }
 
 export function groupReceivables(entries: ReceivableEntry[]): Array<{

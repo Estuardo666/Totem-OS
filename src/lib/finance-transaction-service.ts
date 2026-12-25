@@ -4,6 +4,31 @@ import { db } from "./db.ts";
 import { createTransactionSchema, updateTransactionSchema } from "../schemas/finance.ts";
 import { Prisma } from "@prisma/client";
 import { getClientMonthlyClosureRows } from "./finance-monthly-close-service.ts";
+import { accrualDate, paidAtChange, resolvePaidAt } from "./finance-payment-state.ts";
+import {
+  calendarDateBeforeWhere,
+  calendarDaysBetween,
+  calendarPeriod,
+  comparePeriods,
+  currentPeriod,
+  daysInPeriod,
+  ecuadorCalendarDate,
+  instantPeriod,
+  noonOfPeriodDay,
+  parsePeriod,
+  periodKey,
+  periodLabel,
+  periodRange,
+  type Period,
+} from "./finance-periods.ts";
+import {
+  firstBillingPeriod,
+  periodsBetween,
+  recurringBalance,
+  recurringCharge,
+  type RecurringClosure,
+  type RecurringException,
+} from "./finance-recurring.ts";
 import type { Transaction } from "@prisma/client";
 import type { ApiResponse } from "../types/index.ts";
 
@@ -12,33 +37,18 @@ async function revalidateFinancePaths(paths: string[]): Promise<void> {
   paths.forEach((path) => revalidatePath(path));
 }
 
+/** Fecha de devengo según el mes elegido en el formulario; por defecto, ahora. */
+function resolveCreatedAt(periodMonth: string | undefined, now: Date): Date {
+  if (!periodMonth) return now;
+  const period = parsePeriod(periodMonth);
+  if (!period) throw new Error("El período no es válido");
+  return accrualDate(period, now);
+}
+
 /**
  * Crea una nueva transacción en la base de datos
  * Valida permisos: ADMIN puede crear INCOME/HONORARIOS, EDITOR solo EXPENSE
  */
-/**
- * Si la transacción corresponde a un mes distinto al actual, se fecha al último
- * día de ese mes (mediodía Ecuador) para que cuente en ese período.
- */
-function resolvePeriodCreatedAt(periodMonth?: string): Date | undefined {
-  if (!periodMonth) return undefined;
-  const [year, month] = periodMonth.split("-").map(Number);
-  const now = new Date();
-  const nowEc = new Date(now.getTime() - 5 * 60 * 60 * 1000);
-  if (year === nowEc.getUTCFullYear() && month === nowEc.getUTCMonth() + 1) return undefined;
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const date = new Date(Date.UTC(year, month - 1, lastDay, 17));
-  return date.getTime() > now.getTime() ? undefined : date;
-}
-
-/** Fecha de cobro (YYYY-MM-DD) a mediodía de Ecuador, para que no cambie de día por zona horaria. */
-function resolvePaidAt(paidAt?: string): Date {
-  if (!paidAt) return new Date();
-  const [year, month, day] = paidAt.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day, 17));
-  return Number.isNaN(date.getTime()) ? new Date() : date;
-}
-
 export async function createTransactionInDb(
   input: unknown,
   userId: string,
@@ -67,6 +77,8 @@ export async function createTransactionInDb(
       validatedData.assignedToId = userId;
     }
 
+    const now = new Date();
+
     // Crear la transacción
     const transaction = await db.transaction.create({
       data: {
@@ -79,10 +91,8 @@ export async function createTransactionInDb(
         clientId: validatedData.clientId ?? null,
         assignedToId: validatedData.assignedToId ?? null,
         userId: validatedData.userId ?? null,
-        paidAt: validatedData.status === "PAID" ? resolvePaidAt(validatedData.paidAt) : null,
-        ...(resolvePeriodCreatedAt(validatedData.periodMonth) && {
-          createdAt: resolvePeriodCreatedAt(validatedData.periodMonth),
-        }),
+        paidAt: validatedData.status === "PAID" ? resolvePaidAt(validatedData.paidAt, now) : null,
+        createdAt: resolveCreatedAt(validatedData.periodMonth, now),
       },
     });
 
@@ -127,21 +137,32 @@ export async function updateTransactionInDb(
 ): Promise<ApiResponse<Transaction>> {
   try {
     const validatedData = updateTransactionSchema.parse(input);
+    const requested = validatedData.paidAt ? resolvePaidAt(validatedData.paidAt) : undefined;
 
-    const transaction = await db.transaction.update({
-      where: { id },
-      data: {
-        ...(validatedData.amount !== undefined && { amount: validatedData.amount }),
-        ...(validatedData.type !== undefined && { type: validatedData.type }),
-        ...(validatedData.status !== undefined && { status: validatedData.status }),
-        ...(validatedData.description !== undefined && { description: validatedData.description }),
-        ...(validatedData.relatedClientId !== undefined && {
-          relatedClientId: validatedData.relatedClientId || null,
-        }),
-        ...(validatedData.assignedToId !== undefined && {
-          assignedToId: validatedData.assignedToId || null,
-        }),
-      },
+    // La fecha de cobro depende del estado anterior: se lee con la fila
+    // bloqueada para que dos ediciones simultáneas no la pisen.
+    const transaction = await db.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT "status" FROM "Transaction" WHERE "id" = ${id} FOR UPDATE
+      `;
+      if (!current) throw new Error("Transacción no encontrada");
+
+      return tx.transaction.update({
+        where: { id },
+        data: {
+          paidAt: paidAtChange({ currentStatus: current.status, nextStatus: validatedData.status, requested }),
+          ...(validatedData.amount !== undefined && { amount: validatedData.amount }),
+          ...(validatedData.type !== undefined && { type: validatedData.type }),
+          ...(validatedData.status !== undefined && { status: validatedData.status }),
+          ...(validatedData.description !== undefined && { description: validatedData.description }),
+          ...(validatedData.relatedClientId !== undefined && {
+            relatedClientId: validatedData.relatedClientId || null,
+          }),
+          ...(validatedData.assignedToId !== undefined && {
+            assignedToId: validatedData.assignedToId || null,
+          }),
+        },
+      });
     });
 
     await revalidateFinancePaths(["/", "/finance", "/finance/receivables"]);
@@ -233,38 +254,45 @@ export async function getTransactionsFromDb(options?: {
 }
 
 /**
- * Marca una transacción como pagada y notifica si es honorario
+ * Marca una transacción pendiente como pagada y notifica si es honorario.
+ *
+ * El cambio de estado es una sola escritura condicionada: de varios clics
+ * simultáneos solo uno la aplica y avisa. Los demás, y los reintentos,
+ * devuelven el registro con su fecha de pago original.
  */
 export async function markTransactionAsPaidInDb(
-  transactionId: string
+  transactionId: string,
+  paidAt?: string
 ): Promise<ApiResponse<Transaction>> {
   try {
-    const transactionBefore = await db.transaction.findUnique({
-      where: { id: transactionId },
-      include: {
-        user: true,
-      },
+    const paymentDate = resolvePaidAt(paidAt);
+    const { transaction, justPaid } = await db.$transaction(async (tx) => {
+      const { count } = await tx.transaction.updateMany({
+        where: { id: transactionId, status: "PENDING" },
+        data: { status: "PAID", paidAt: paymentDate },
+      });
+      return {
+        transaction: await tx.transaction.findUnique({ where: { id: transactionId } }),
+        justPaid: count === 1,
+      };
     });
 
-    if (!transactionBefore) {
-      return {
-        success: false,
-        error: "Transacción no encontrada",
-      };
+    if (!transaction) {
+      return { success: false, error: "Transacción no encontrada" };
+    }
+    if (transaction.status !== "PAID") {
+      return { success: false, error: "Una transacción anulada no se puede marcar como pagada" };
     }
 
-    const result = await updateTransactionInDb(transactionId, { status: "PAID" });
-    if (result.success) {
-      await db.transaction.update({ where: { id: transactionId }, data: { paidAt: new Date() } });
-    }
+    if (justPaid) await revalidateFinancePaths(["/", "/finance", "/finance/receivables"]);
 
     // Notificar si es pago de honorarios
-    if (result.success && transactionBefore.type === "HONORARIOS" && transactionBefore.userId) {
+    if (justPaid && transaction.type === "HONORARIOS" && transaction.userId) {
       try {
         const { sendNotification } = await import("./system-notifications.ts");
         await sendNotification({
-          userId: transactionBefore.userId,
-          message: `Se ha procesado el pago de tus honorarios por $${transactionBefore.amount}.`,
+          userId: transaction.userId,
+          message: `Se ha procesado el pago de tus honorarios por $${transaction.amount}.`,
           type: "PAYMENT",
           createdBy: undefined,
         });
@@ -273,7 +301,7 @@ export async function markTransactionAsPaidInDb(
       }
     }
 
-    return result;
+    return { success: true, data: transaction };
   } catch (error) {
     return {
       success: false,
@@ -281,6 +309,23 @@ export async function markTransactionAsPaidInDb(
         error instanceof Error ? error.message : "Error al marcar transacción como pagada",
     };
   }
+}
+
+/**
+ * Cambia el estado de varias transacciones a la vez con las mismas reglas de
+ * fecha de cobro que la edición individual.
+ */
+export async function updateTransactionsStatusInDb(
+  ids: string[],
+  status: "PENDING" | "PAID" | "CANCELLED"
+): Promise<number> {
+  const now = new Date();
+  // Solo las que cambian de estado: repetir la acción no mueve fechas.
+  await db.transaction.updateMany({
+    where: { id: { in: ids }, status: { not: status } },
+    data: { status, paidAt: paidAtChange({ currentStatus: "", nextStatus: status, now }) },
+  });
+  return db.transaction.count({ where: { id: { in: ids }, status } });
 }
 
 /**
@@ -292,33 +337,6 @@ export async function cancelTransactionInDb(
   return updateTransactionInDb(transactionId, { status: "CANCELLED" });
 }
 
-function getMonthStart(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function getMonthEnd(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
-}
-
-function getLastDayOfMonth(year: number, month: number): number {
-  return new Date(year, month + 1, 0).getDate();
-}
-
-function addMonths(date: Date, months: number): Date {
-  return new Date(date.getFullYear(), date.getMonth() + months, 1);
-}
-
-function formatBillingMonth(date: Date): string {
-  return new Intl.DateTimeFormat("es-ES", {
-    month: "long",
-    year: "numeric",
-  }).format(date);
-}
-
-function getPeriodKey(year: number, month: number): string {
-  return `${year}-${String(month).padStart(2, "0")}`;
-}
-
 type BillingExceptionRow = {
   clientId: string;
   month: number;
@@ -327,6 +345,8 @@ type BillingExceptionRow = {
   overrideAmount: number | null;
 };
 
+// Un fallo aquí debe llegar al usuario: seguir sin excepciones mostraría como
+// deuda los meses exonerados o ya pagados.
 async function getBillingExceptions(input: {
   clientIds: string[];
   maxYear: number;
@@ -336,73 +356,37 @@ async function getBillingExceptions(input: {
     return [];
   }
 
-  try {
-    const rows = await db.$queryRaw<Array<BillingExceptionRow>>`
-      SELECT
-        "clientId",
-        "month",
-        "year",
-        "type",
-        "overrideAmount"
-      FROM "ClientBillingException"
-      WHERE "clientId" IN (${Prisma.join(input.clientIds)})
-        AND (
-          "year" < ${input.maxYear}
-          OR (
-            "year" = ${input.maxYear}
-            AND "month" <= ${input.maxMonth}
-          )
+  return db.$queryRaw<Array<BillingExceptionRow>>`
+    SELECT
+      "clientId",
+      "month",
+      "year",
+      "type",
+      "overrideAmount"
+    FROM "ClientBillingException"
+    WHERE "clientId" IN (${Prisma.join(input.clientIds)})
+      AND (
+        "year" < ${input.maxYear}
+        OR (
+          "year" = ${input.maxYear}
+          AND "month" <= ${input.maxMonth}
         )
-    `;
-
-    return rows;
-  } catch {
-    return [];
-  }
+      )
+  `;
 }
 
-function getRecurringStartMonth(createdAt: Date, paymentDay: number): Date {
-  const candidate = getMonthStart(createdAt);
-  const scheduledDay = Math.min(
-    paymentDay,
-    getLastDayOfMonth(candidate.getFullYear(), candidate.getMonth())
-  );
-  const firstDueDate = new Date(
-    candidate.getFullYear(),
-    candidate.getMonth(),
-    scheduledDay,
-    23,
-    59,
-    59,
-    999
-  );
-
-  if (createdAt.getTime() > firstDueDate.getTime()) {
-    return addMonths(candidate, 1);
-  }
-
-  return candidate;
-}
-
+/** Mensualidades con saldo de un cliente, desde su primer cobro hasta `endPeriod`. */
 function buildRecurringPeriods(input: {
-  startMonth: Date;
-  endMonth: Date;
+  startPeriod: Period;
+  endPeriod: Period;
   paymentDay: number;
   monthlyRate: number;
   today: Date;
   clientId: string;
   clientName: string;
   clientLogo?: string | null;
-  exceptions: Array<{
-    month: number;
-    year: number;
-    type: string;
-    overrideAmount: number | null;
-  }>;
-  closureAmountsByPeriod: Map<string, {
-    accrualStatus: string;
-    accruedAmount: number;
-  }>;
+  exceptionsByPeriod: Map<string, RecurringException>;
+  closuresByPeriod: Map<string, RecurringClosure>;
   paidAmountsByPeriod: Map<string, number>;
 }): Array<{
   id: string;
@@ -415,80 +399,28 @@ function buildRecurringPeriods(input: {
   status: "PENDING";
   sourceType: "RECURRING";
 }> {
-  const periods: Array<{
-    monthStart: Date;
-    dueDate: Date;
-  }> = [];
-
-  let cursor = getMonthStart(input.startMonth);
-  const endCursor = getMonthStart(input.endMonth);
-  const exceptionMap = new Map(
-    input.exceptions.map((exception) => [getPeriodKey(exception.year, exception.month), exception])
-  );
-
-  while (cursor.getTime() <= endCursor.getTime()) {
-    const scheduledDay = Math.min(
-      input.paymentDay,
-      getLastDayOfMonth(cursor.getFullYear(), cursor.getMonth())
-    );
-
-    periods.push({
-      monthStart: new Date(cursor),
-      dueDate: new Date(cursor.getFullYear(), cursor.getMonth(), scheduledDay),
+  return periodsBetween(input.startPeriod, input.endPeriod).flatMap((period) => {
+    const key = periodKey(period);
+    const paidAmount = input.paidAmountsByPeriod.get(key) ?? 0;
+    const charge = recurringCharge({
+      monthlyRate: input.monthlyRate,
+      exception: input.exceptionsByPeriod.get(key),
+      closure: input.closuresByPeriod.get(key),
     });
+    const remainingAmount = recurringBalance(charge, paidAmount);
+    if (remainingAmount <= 0) return [];
 
-    cursor = addMonths(cursor, 1);
-  }
-
-  return periods.flatMap((period) => {
-    const periodKey = getPeriodKey(period.monthStart.getFullYear(), period.monthStart.getMonth() + 1);
-    const exception = exceptionMap.get(periodKey);
-    const closure = input.closureAmountsByPeriod.get(periodKey);
-
-    if (closure?.accrualStatus === "NONE") {
-      return [];
-    }
-
-    if (!closure && (exception?.type === "SKIP" || exception?.type === "MARK_AS_PAID")) {
-      return [];
-    }
-
-    const paidPeriodAmount = input.paidAmountsByPeriod.get(
-      periodKey
-    ) ?? 0;
-    const basePeriodAmount = closure
-      ? closure.accruedAmount
-      : exception?.type === "OVERRIDE_AMOUNT"
-        ? exception.overrideAmount ?? input.monthlyRate
-        : input.monthlyRate;
-    const periodAmount = Math.max(basePeriodAmount, paidPeriodAmount);
-
-    if (periodAmount <= 0) {
-      return [];
-    }
-
-    const remainingAmount = Math.max(0, periodAmount - paidPeriodAmount);
-
-    if (remainingAmount <= 0) {
-      return [];
-    }
-
-    const description = paidPeriodAmount > 0
-      ? `Saldo pendiente ${formatBillingMonth(period.monthStart)} - ${input.clientName} (Abonó $${paidPeriodAmount.toFixed(2)})`
-      : `Fee mensual ${formatBillingMonth(period.monthStart)} - ${input.clientName}`;
-
-    const daysOverdue = Math.floor(
-      (input.today.getTime() - period.dueDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-
+    const dueDate = noonOfPeriodDay(period, input.paymentDay);
     return [{
-      id: `recurring-${input.clientId}-${period.monthStart.getFullYear()}-${period.monthStart.getMonth() + 1}`,
+      id: `recurring-${input.clientId}-${period.year}-${period.month}`,
       clientName: input.clientName,
       clientLogo: input.clientLogo ?? undefined,
-      description,
+      description: paidAmount > 0
+        ? `Saldo pendiente ${periodLabel(period)} - ${input.clientName} (Abonó $${paidAmount.toFixed(2)})`
+        : `Fee mensual ${periodLabel(period)} - ${input.clientName}`,
       amount: remainingAmount,
-      date: period.dueDate,
-      daysOverdue,
+      date: dueDate,
+      daysOverdue: calendarDaysBetween(dueDate, input.today),
       status: "PENDING" as const,
       sourceType: "RECURRING" as const,
     }];
@@ -501,7 +433,7 @@ function buildRecurringPeriods(input: {
  */
 export async function getReceivablesFromDb(
   userId: string,
-  referenceDate: Date = new Date()
+  period: Period = currentPeriod()
 ): Promise<
   ApiResponse<{
     totalReceivable: number;
@@ -521,21 +453,14 @@ export async function getReceivablesFromDb(
   }>
 > {
   try {
-    const now = new Date();
-    const referenceMonth = getMonthStart(referenceDate);
-    const currentMonth = getMonthStart(now);
-    const today = referenceMonth.getTime() === currentMonth.getTime()
-      ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
-      : new Date(referenceMonth.getFullYear(), referenceMonth.getMonth() + 1, 0);
-    const monthStart = getMonthStart(referenceMonth);
-    const monthEnd = getMonthEnd(referenceMonth);
+    // Un mes anterior se mide a su último día; el actual, a hoy.
+    const today = comparePeriods(period, currentPeriod()) === 0
+      ? ecuadorCalendarDate()
+      : ecuadorCalendarDate(noonOfPeriodDay(period, daysInPeriod(period)));
+    const { end: periodEnd } = periodRange(period);
 
     const allInvoicesPromise = db.invoice.findMany({
-      where: {
-        generatedAt: {
-          lte: monthEnd,
-        },
-      },
+      where: calendarDateBeforeWhere("generatedAt", periodEnd),
       include: {
         client: true,
       },
@@ -547,9 +472,7 @@ export async function getReceivablesFromDb(
     const allTransactionsPromise = db.transaction.findMany({
       where: {
         type: "INCOME",
-        createdAt: {
-          lte: monthEnd,
-        },
+        createdAt: { lt: periodEnd },
         OR: [
           { assignedToId: userId },
           { assignedToId: null },
@@ -593,12 +516,12 @@ export async function getReceivablesFromDb(
     const [billingExceptions, closureRows] = await Promise.all([
       getBillingExceptions({
         clientIds: recurringClientIdsArray,
-        maxYear: monthStart.getFullYear(),
-        maxMonth: monthStart.getMonth() + 1,
+        maxYear: period.year,
+        maxMonth: period.month,
       }),
       getClientMonthlyClosureRows(recurringClientIdsArray, {
-        maxYear: monthStart.getFullYear(),
-        maxMonth: monthStart.getMonth() + 1,
+        maxYear: period.year,
+        maxMonth: period.month,
       }),
     ]);
 
@@ -617,15 +540,13 @@ export async function getReceivablesFromDb(
 
     const recurringClientIds = new Set(recurringClients.map(c => c.id));
 
-    const currentMonthInvoices = allInvoices.filter((invoice) => {
-      const generatedAt = new Date(invoice.generatedAt);
-      return generatedAt >= monthStart && generatedAt <= monthEnd;
-    });
+    const currentMonthInvoices = allInvoices.filter(
+      (invoice) => comparePeriods(calendarPeriod(invoice.generatedAt), period) === 0
+    );
 
-    const currentMonthTransactions = allTransactions.filter((transaction) => {
-      const createdAt = new Date(transaction.createdAt);
-      return createdAt >= monthStart && createdAt <= monthEnd;
-    });
+    const currentMonthTransactions = allTransactions.filter(
+      (transaction) => comparePeriods(instantPeriod(transaction.createdAt), period) === 0
+    );
 
     const recurringTransactions = recurringClients.flatMap((client) => {
       const paymentDay = client.paymentDay ?? null;
@@ -633,57 +554,34 @@ export async function getReceivablesFromDb(
       if (!paymentDay || client.monthlyRate <= 0) {
         return [];
       }
-      const billingReferenceDate = new Date(client.billingStartDate ?? client.createdAt);
-      const startMonth = getRecurringStartMonth(billingReferenceDate, paymentDay);
-      const clientExceptions = exceptionsByClient.get(client.id) ?? [];
-      const clientClosures = closuresByClient.get(client.id) ?? [];
-
-      if (startMonth.getTime() > monthStart.getTime()) {
-        return [];
-      }
-
       const paidAmountsByPeriod = new Map<string, number>();
+      const addPayment = (paidPeriod: Period, amount: number) => {
+        const key = periodKey(paidPeriod);
+        paidAmountsByPeriod.set(key, (paidAmountsByPeriod.get(key) ?? 0) + amount);
+      };
 
       allInvoices
         .filter((invoice) => invoice.clientId === client.id && invoice.status === "PAID")
-        .forEach((invoice) => {
-          const d = new Date(invoice.generatedAt);
-          const key = getPeriodKey(d.getFullYear(), d.getMonth() + 1);
-          paidAmountsByPeriod.set(key, (paidAmountsByPeriod.get(key) ?? 0) + invoice.amount);
-        });
+        .forEach((invoice) => addPayment(calendarPeriod(invoice.generatedAt), invoice.amount));
 
       allTransactions
         .filter((transaction) => {
           const relatedClientId = transaction.relatedClientId ?? transaction.clientId ?? null;
           return relatedClientId === client.id && transaction.status === "PAID";
         })
-        .forEach((transaction) => {
-          const d = new Date(transaction.createdAt);
-          const key = getPeriodKey(d.getFullYear(), d.getMonth() + 1);
-          paidAmountsByPeriod.set(key, (paidAmountsByPeriod.get(key) ?? 0) + transaction.amount);
-        });
-
-      const closureAmountsByPeriod = new Map(
-        clientClosures.map((closure) => [
-          getPeriodKey(closure.year, closure.month),
-          {
-            accrualStatus: closure.accrualStatus,
-            accruedAmount: closure.accruedAmount,
-          },
-        ])
-      );
+        .forEach((transaction) => addPayment(instantPeriod(transaction.createdAt), transaction.amount));
 
       return buildRecurringPeriods({
-        startMonth,
-        endMonth: monthStart,
+        startPeriod: firstBillingPeriod(client.billingStartDate ?? client.createdAt, paymentDay),
+        endPeriod: period,
         paymentDay,
         monthlyRate: client.monthlyRate,
         today,
         clientId: client.id,
         clientName: client.name || "Cliente sin nombre",
         clientLogo: client.logo ?? undefined,
-        exceptions: clientExceptions,
-        closureAmountsByPeriod,
+        exceptionsByPeriod: new Map((exceptionsByClient.get(client.id) ?? []).map((row) => [periodKey(row), row])),
+        closuresByPeriod: new Map((closuresByClient.get(client.id) ?? []).map((row) => [periodKey(row), row])),
         paidAmountsByPeriod,
       });
     });
@@ -694,16 +592,14 @@ export async function getReceivablesFromDb(
         return inv.status === "PENDING" || inv.status === "OVERDUE";
       })
       .map(inv => {
-        const invoiceDate = new Date(inv.generatedAt);
-        const daysDiff = Math.floor((today.getTime() - invoiceDate.getTime()) / (1000 * 60 * 60 * 24));
         return {
           id: inv.id,
           clientName: inv.client?.name || "Cliente sin nombre",
           clientLogo: inv.client?.logo || undefined,
           description: `Factura - ${inv.client?.name || "Cliente"}`,
           amount: inv.amount,
-          date: invoiceDate,
-          daysOverdue: daysDiff,
+          date: inv.generatedAt,
+          daysOverdue: calendarDaysBetween(inv.generatedAt, today),
           status: "PENDING" as const,
           sourceType: "INVOICE" as const,
         };
@@ -716,16 +612,14 @@ export async function getReceivablesFromDb(
         return t.status === "PENDING";
       })
       .map(t => {
-        const transactionDate = new Date(t.createdAt);
-        const daysDiff = Math.floor((today.getTime() - transactionDate.getTime()) / (1000 * 60 * 60 * 24));
         return {
           id: t.id,
           clientName: t.relatedClient?.name || "Sin cliente asignado",
           clientLogo: t.relatedClient?.logo || undefined,
           description: t.description || "Transacción",
           amount: t.amount,
-          date: transactionDate,
-          daysOverdue: daysDiff,
+          date: t.createdAt,
+          daysOverdue: calendarDaysBetween(ecuadorCalendarDate(t.createdAt), today),
           status: "PENDING" as const,
           sourceType: "TRANSACTION" as const,
         };
@@ -754,26 +648,12 @@ export async function getReceivablesFromDb(
 
     const monthProjection =
       recurringClients.reduce((sum, client) => {
-        const currentMonthException = (exceptionsByClient.get(client.id) ?? []).find(
-          (exception) => exception.year === monthStart.getFullYear() && exception.month === monthStart.getMonth() + 1
-        );
-        const currentMonthClosure = (closuresByClient.get(client.id) ?? []).find(
-          (closure) => closure.year === monthStart.getFullYear() && closure.month === monthStart.getMonth() + 1
-        );
-
-        if (currentMonthClosure) {
-          return sum + (currentMonthClosure.accrualStatus === "NONE" ? 0 : currentMonthClosure.accruedAmount);
-        }
-
-        if (currentMonthException?.type === "SKIP" || currentMonthException?.type === "MARK_AS_PAID") {
-          return sum;
-        }
-
-        if (currentMonthException?.type === "OVERRIDE_AMOUNT") {
-          return sum + (currentMonthException.overrideAmount ?? 0);
-        }
-
-        return sum + client.monthlyRate;
+        const isThisPeriod = (row: Period) => comparePeriods(row, period) === 0;
+        return sum + recurringCharge({
+          monthlyRate: client.monthlyRate,
+          exception: exceptionsByClient.get(client.id)?.find(isThisPeriod),
+          closure: closuresByClient.get(client.id)?.find(isThisPeriod),
+        });
       }, 0) +
       currentMonthInvoices
         .filter(inv => !inv.clientId || !recurringClientIds.has(inv.clientId))

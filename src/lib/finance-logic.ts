@@ -2,9 +2,21 @@
 
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
-import { startOfMonth, endOfMonth } from "date-fns";
-import { sendNotification } from "@/lib/system-notifications";
+import { lockFinanceKey } from "@/lib/finance-locks";
 import { getClientMonthlyClosureRows } from "@/lib/finance-monthly-close-service";
+import {
+  calendarDateWhere,
+  comparePeriods,
+  currentPeriod,
+  daysInPeriod,
+  instantWhere,
+  noonOfPeriodDay,
+  periodKey,
+  periodRange,
+  type PeriodRange,
+} from "@/lib/finance-periods";
+import { firstBillingPeriod, recurringCharge } from "@/lib/finance-recurring";
+import { sendNotification } from "@/lib/system-notifications";
 
 type MonthlyBillingExceptionRow = {
   clientId: string;
@@ -12,31 +24,23 @@ type MonthlyBillingExceptionRow = {
   overrideAmount: number | null;
 };
 
-function getMonthStart(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
 async function getCurrentMonthBillingExceptions(clientIds: string[], year: number, month: number): Promise<MonthlyBillingExceptionRow[]> {
   if (clientIds.length === 0) {
     return [];
   }
 
-  try {
-    const rows = await db.$queryRaw<Array<MonthlyBillingExceptionRow>>`
-      SELECT
-        "clientId",
-        "type",
-        "overrideAmount"
-      FROM "ClientBillingException"
-      WHERE "clientId" IN (${Prisma.join(clientIds)})
-        AND "year" = ${year}
-        AND "month" = ${month}
-    `;
-
-    return rows;
-  } catch {
-    return [];
-  }
+  // Si esta lectura falla, el proceso debe detenerse: seguir sin excepciones
+  // generaría cobros a clientes exonerados.
+  return db.$queryRaw<Array<MonthlyBillingExceptionRow>>`
+    SELECT
+      "clientId",
+      "type",
+      "overrideAmount"
+    FROM "ClientBillingException"
+    WHERE "clientId" IN (${Prisma.join(clientIds)})
+      AND "year" = ${year}
+      AND "month" = ${month}
+  `;
 }
 
 /**
@@ -47,23 +51,12 @@ export async function countPublishedTasksByType(
   clientId: string,
   type: "REEL" | "FLYER"
 ): Promise<number> {
-  const now = new Date();
-  const monthStart = startOfMonth(now);
-  const monthEnd = endOfMonth(now);
-
-  // Asegurar que monthEnd incluya todo el día (23:59:59.999)
-  const monthEndWithTime = new Date(monthEnd);
-  monthEndWithTime.setHours(23, 59, 59, 999);
-
   const count = await db.contentTask.count({
     where: {
       clientId,
       type,
       status: "PUBLISHED",
-      publishedAt: {
-        gte: monthStart,
-        lte: monthEndWithTime,
-      },
+      publishedAt: instantWhere(periodRange(currentPeriod())),
     },
   });
 
@@ -74,8 +67,7 @@ async function hasPlanCompletionNotificationInMonth(input: {
   userId: string;
   clientName: string;
   type: string;
-  monthStart: Date;
-  monthEndWithTime: Date;
+  range: PeriodRange;
 }): Promise<boolean> {
   const notification = await db.notification.findFirst({
     where: {
@@ -85,10 +77,7 @@ async function hasPlanCompletionNotificationInMonth(input: {
       message: {
         contains: "completó su plan mensual",
       },
-      createdAt: {
-        gte: input.monthStart,
-        lte: input.monthEndWithTime,
-      },
+      createdAt: instantWhere(input.range),
     },
     select: {
       id: true,
@@ -103,12 +92,8 @@ export async function createMonthlyPaymentTransactions(): Promise<{
   skipped: number;
   errors: Array<{ clientId: string; error: string }>;
 }> {
-  const now = new Date();
-  const monthStart = startOfMonth(now);
-  const monthEnd = endOfMonth(now);
-  const monthEndWithTime = new Date(monthEnd);
-  monthEndWithTime.setHours(23, 59, 59, 999);
-  const lastDayOfMonth = monthEnd.getDate();
+  const period = currentPeriod();
+  const range = periodRange(period);
 
   const clients = await db.client.findMany({
     where: {
@@ -128,12 +113,12 @@ export async function createMonthlyPaymentTransactions(): Promise<{
   const clientIds = clients.map((client) => client.id);
   const billingExceptions = await getCurrentMonthBillingExceptions(
     clientIds,
-    now.getFullYear(),
-    now.getMonth() + 1
+    period.year,
+    period.month
   );
   const closureRows = await getClientMonthlyClosureRows(clientIds, {
-    maxYear: now.getFullYear(),
-    maxMonth: now.getMonth() + 1,
+    maxYear: period.year,
+    maxMonth: period.month,
   });
 
   const exceptionByClient = new Map(
@@ -141,7 +126,7 @@ export async function createMonthlyPaymentTransactions(): Promise<{
   );
   const closureByClient = new Map(
     closureRows
-      .filter((row) => row.year === now.getFullYear() && row.month === now.getMonth() + 1)
+      .filter((row) => comparePeriods(row, period) === 0)
       .map((row) => [row.clientId, row])
   );
 
@@ -157,18 +142,7 @@ export async function createMonthlyPaymentTransactions(): Promise<{
         continue;
       }
 
-      const billingException = exceptionByClient.get(client.id);
-      const closure = closureByClient.get(client.id);
-
-      if (!closure && (billingException?.type === "SKIP" || billingException?.type === "MARK_AS_PAID")) {
-        skipped++;
-        continue;
-      }
-
-      const billingReferenceDate = new Date(client.billingStartDate ?? client.createdAt);
-      const billingStartMonth = getMonthStart(billingReferenceDate);
-
-      if (billingStartMonth.getTime() > monthStart.getTime()) {
+      if (comparePeriods(firstBillingPeriod(client.billingStartDate ?? client.createdAt, paymentDay), period) > 0) {
         skipped++;
         continue;
       }
@@ -178,56 +152,52 @@ export async function createMonthlyPaymentTransactions(): Promise<{
         continue;
       }
 
-      const amountToCharge = closure
-        ? closure.accrualStatus === "NONE"
-          ? 0
-          : closure.accruedAmount
-        : billingException?.type === "OVERRIDE_AMOUNT"
-          ? billingException.overrideAmount ?? client.monthlyRate
-          : client.monthlyRate;
+      const amountToCharge = recurringCharge({
+        monthlyRate: client.monthlyRate,
+        exception: exceptionByClient.get(client.id),
+        closure: closureByClient.get(client.id),
+      });
 
       if (amountToCharge <= 0) {
         skipped++;
         continue;
       }
 
-      const scheduledDay = Math.min(paymentDay, lastDayOfMonth);
-      const scheduledDate = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        scheduledDay
-      );
+      const scheduledDay = Math.min(paymentDay, daysInPeriod(period));
 
-      const existingTransaction = await db.transaction.findFirst({
-        where: {
-          relatedClientId: client.id,
-          type: "INCOME",
-          description: {
-            contains: "Cobro mensual programado",
+      // Un solo cobro por cliente y mes aunque el proceso corra dos veces a la vez.
+      const wasCreated = await db.$transaction(async (tx) => {
+        await lockFinanceKey(tx, `scheduled-payment:${client.id}:${periodKey(period)}`);
+        const existing = await tx.transaction.findFirst({
+          where: {
+            relatedClientId: client.id,
+            type: "INCOME",
+            description: { contains: "Cobro mensual programado" },
+            // Los programados antiguos guardaron el día de pago a medianoche UTC.
+            ...calendarDateWhere("createdAt", range),
           },
-          createdAt: {
-            gte: monthStart,
-            lte: monthEndWithTime,
+          select: { id: true },
+        });
+        if (existing) return false;
+
+        await tx.transaction.create({
+          data: {
+            amount: amountToCharge,
+            type: "INCOME",
+            status: "PENDING",
+            description: `Cobro mensual programado - ${client.name} (día ${scheduledDay})`,
+            relatedClientId: client.id,
+            clientId: client.id,
+            createdAt: noonOfPeriodDay(period, scheduledDay),
           },
-        },
+        });
+        return true;
       });
 
-      if (existingTransaction) {
+      if (!wasCreated) {
         skipped++;
         continue;
       }
-
-      await db.transaction.create({
-        data: {
-          amount: amountToCharge,
-          type: "INCOME",
-          status: "PENDING",
-          description: `Cobro mensual programado - ${client.name} (día ${scheduledDay})`,
-          relatedClientId: client.id,
-          clientId: client.id,
-          createdAt: scheduledDate,
-        },
-      });
 
       created++;
     } catch (error) {
@@ -276,11 +246,7 @@ export async function checkAndCreateAutomaticTransaction(
 
     const publishedReels = await countPublishedTasksByType(clientId, "REEL");
     const publishedFlyers = await countPublishedTasksByType(clientId, "FLYER");
-    const now = new Date();
-    const monthStart = startOfMonth(now);
-    const monthEnd = endOfMonth(now);
-    const monthEndWithTime = new Date(monthEnd);
-    monthEndWithTime.setHours(23, 59, 59, 999);
+    const range = periodRange(currentPeriod());
     const reelsFulfilled = client.monthlyReels > 0 && publishedReels >= client.monthlyReels;
     const flyersFulfilled = client.monthlyFlyers > 0 && publishedFlyers >= client.monthlyFlyers;
     let shouldCreateTransaction = false;
@@ -308,8 +274,7 @@ export async function checkAndCreateAutomaticTransaction(
           userId: admin.id,
           clientName: client.name,
           type: "ADMIN_ALERT",
-          monthStart,
-          monthEndWithTime,
+          range,
         });
 
         if (alreadyNotified) {
@@ -335,8 +300,7 @@ export async function checkAndCreateAutomaticTransaction(
           userId: client.editorId,
           clientName: client.name,
           type: "INFO",
-          monthStart,
-          monthEndWithTime,
+          range,
         });
 
         if (!alreadyNotified) {

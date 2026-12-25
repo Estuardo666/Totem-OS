@@ -1,29 +1,39 @@
 // Internal server service. Public mutations must go through authorized actions.
 
-import { isInBusinessMonth, mixedDateQueryRange } from "@/lib/business-month";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import {
   buildAlerts,
   buildHeroFocus,
-  formatMonthValue,
   getBillingExceptions,
-  getMonthEnd,
-  getMonthStart,
-  getBusinessMonthRange,
-  getRecurringStartMonth,
-  getSummaryCutoffDate,
   groupReceivables,
-  resolveSummaryMonth,
+  resolveSummaryPeriod,
   toPercent,
 } from "@/lib/finance-monthly-summary-helpers";
+import {
+  calendarDateBeforeWhere,
+  calendarDateWhere,
+  calendarPeriod,
+  comparePeriods,
+  currentPeriod,
+  daysInPeriod,
+  ecuadorCalendarDate,
+  instantPeriod,
+  instantWhere,
+  noonOfPeriodDay,
+  periodKey,
+  periodLabel as formatPeriodLabel,
+  periodRange,
+  shiftPeriod,
+  type Period,
+} from "@/lib/finance-periods";
+import { firstBillingPeriod, recurringCharge } from "@/lib/finance-recurring";
 import { getClientMonthlyClosureRows } from "@/lib/finance-monthly-close-service";
 import { getReceivablesFromDb } from "@/lib/finance-transaction-service";
 import {
   calculateTreasuryPosition,
-  invoiceCashDateWhere,
   isExpensePaidFromCompanyCash,
-  transactionCashDateWhere,
+  periodCashWhere,
 } from "@/lib/finance-treasury-logic";
 import type {
   ClientSummaryAccumulator,
@@ -127,52 +137,50 @@ function buildMonthlyComparison(current: MonthlySummarySnapshot, previous: Month
   };
 }
 
-async function buildMonthlyFinancialSummary(userId: string, monthDate: Date): Promise<MonthlySummarySnapshot> {
-  const monthStart = getMonthStart(monthDate);
-  const monthEnd = getMonthEnd(monthDate);
-  const { start: queryStart, end: queryEnd } = getBusinessMonthRange(monthDate);
-  const periodValue = formatMonthValue(monthStart);
-  const currentMonthValue = formatMonthValue(new Date());
-  const isCurrentMonth = periodValue === currentMonthValue;
-  const cutoffDate = getSummaryCutoffDate(monthStart);
-  const periodLabel = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric" }).format(monthStart);
-  const cutoffLabel = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", year: "numeric" }).format(cutoffDate);
+async function buildMonthlyFinancialSummary(userId: string, period: Period): Promise<MonthlySummarySnapshot> {
+  const { year, month } = period;
+  const range = periodRange(period);
+  const isCurrentMonth = comparePeriods(period, currentPeriod()) === 0;
+  // Último día incluido: hoy en el mes en curso, el último del mes en los demás.
+  const cutoffDate = isCurrentMonth
+    ? ecuadorCalendarDate()
+    : ecuadorCalendarDate(noonOfPeriodDay(period, daysInPeriod(period)));
+  const periodLabel = formatPeriodLabel(period);
+  const cutoffLabel = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(cutoffDate);
 
-  const { start: mixedStart, end: mixedEnd } = mixedDateQueryRange(monthStart.getFullYear(), monthStart.getMonth() + 1);
-  const commitmentCutoff = isCurrentMonth ? new Date() : queryEnd;
-  // Caja: lo cobrado dentro del mes según la fecha real de cobro. Los registros
-  // sin fecha de cobro (anteriores a la columna) usan su fecha de devengo.
-  const cashWindow = { gte: queryStart, lte: queryEnd };
-  const mixedWindow = { gte: mixedStart, lte: mixedEnd };
-  const [clients, rawInvoices, incomeTransactions, expenseTransactions, honorarios, rawExpenses, pendingExpenseTransactions, pendingHonorarios, pendingExpenses, savingsMovements, receivablesResult, rawCashInvoices, cashIncomeTransactions] = await Promise.all([
+  // Medianoche de Ecuador siguiente al último día incluido.
+  const commitmentEnd = new Date(cutoffDate.getTime() + (24 + 5) * 60 * 60 * 1000);
+  const accrued = instantWhere(range);
+  // Caja: lo cobrado o pagado dentro del mes según su fecha real. Los registros
+  // sin esa fecha (anteriores a la columna) usan la de devengo.
+  const cash = periodCashWhere(range);
+  const [clients, invoices, incomeTransactions, expenseTransactions, honorarios, expenses, pendingExpenseTransactions, pendingHonorarios, pendingExpenses, savingsMovements, receivablesResult, cashInvoices, cashIncomeTransactions] = await Promise.all([
     db.client.findMany({
       where: { status: { not: "INACTIVE" } },
       select: { id: true, name: true, logo: true, status: true, monthlyRate: true, paymentDay: true, billingStartDate: true, createdAt: true },
     }),
-    // Factura y gasto pueden traer fecha de calendario (medianoche UTC) o un
-    // momento real: se consulta un rango amplio y se filtra cada uno abajo.
-    db.invoice.findMany({ where: { generatedAt: { gte: mixedStart, lte: mixedEnd } }, include: { client: true } }),
-    db.transaction.findMany({ where: { type: "INCOME", status: "PAID", createdAt: { gte: queryStart, lte: queryEnd } }, include: { relatedClient: true } }),
-    db.transaction.findMany({ where: { type: "EXPENSE", status: "PAID", createdAt: { gte: queryStart, lte: queryEnd } }, include: { relatedClient: true } }),
-    db.transaction.findMany({ where: { type: "HONORARIOS", status: "PAID", createdAt: { gte: queryStart, lte: queryEnd } }, include: { relatedClient: true } }),
-    db.expense.findMany({ where: { date: { gte: mixedStart, lte: mixedEnd } }, include: { client: true } }),
-    db.transaction.findMany({ where: { type: "EXPENSE", status: "PENDING", createdAt: { lte: commitmentCutoff } } }),
-    db.transaction.findMany({ where: { type: "HONORARIOS", status: "PENDING", createdAt: { lte: commitmentCutoff } } }),
+    db.invoice.findMany({ where: calendarDateWhere("generatedAt", range), include: { client: true } }),
+    db.transaction.findMany({ where: { type: "INCOME", status: "PAID", createdAt: accrued }, include: { relatedClient: true } }),
+    db.transaction.findMany({ where: { type: "EXPENSE", status: "PAID", createdAt: accrued }, include: { relatedClient: true } }),
+    db.transaction.findMany({ where: { type: "HONORARIOS", status: "PAID", createdAt: accrued }, include: { relatedClient: true } }),
+    db.expense.findMany({ where: calendarDateWhere("date", range), include: { client: true } }),
+    db.transaction.findMany({ where: { type: "EXPENSE", status: "PENDING", createdAt: { lt: commitmentEnd } } }),
+    db.transaction.findMany({ where: { type: "HONORARIOS", status: "PENDING", createdAt: { lt: commitmentEnd } } }),
     db.expense.findMany({
       where: {
         reimbursed: false,
         paidByUserId: { not: null },
-        date: { lte: commitmentCutoff },
+        ...calendarDateBeforeWhere("date", commitmentEnd),
       },
     }),
-    db.emergencyFundMovement.findMany({ where: { year: monthStart.getFullYear(), month: monthStart.getMonth() + 1 } }),
-    getReceivablesFromDb(userId, monthStart),
+    db.emergencyFundMovement.findMany({ where: { year, month } }),
+    getReceivablesFromDb(userId, period),
     db.invoice.findMany({
-      where: { status: "PAID", ...invoiceCashDateWhere(mixedWindow) },
+      where: { status: "PAID", ...cash.invoices },
       select: { amount: true, generatedAt: true, paidAt: true, clientId: true, client: { select: { name: true, logo: true } } },
     }),
     db.transaction.findMany({
-      where: { type: "INCOME", status: "PAID", ...transactionCashDateWhere(cashWindow) },
+      where: { type: "INCOME", status: "PAID", ...cash.transactions },
       select: { amount: true, createdAt: true, relatedClientId: true, clientId: true, relatedClient: { select: { name: true, logo: true } } },
     }),
   ]);
@@ -181,32 +189,27 @@ async function buildMonthlyFinancialSummary(userId: string, monthDate: Date): Pr
   // Fuera del Promise.all anterior para no agotar la inferencia de tipos.
   const [cashExpenseTransactions, cashHonorarios] = await Promise.all([
     db.transaction.findMany({
-      where: { type: "EXPENSE", status: "PAID", ...transactionCashDateWhere(cashWindow) },
+      where: { type: "EXPENSE", status: "PAID", ...cash.transactions },
       select: { amount: true, relatedClientId: true, clientId: true },
     }),
     db.transaction.findMany({
-      where: { type: "HONORARIOS", status: "PAID", ...transactionCashDateWhere(cashWindow) },
+      where: { type: "HONORARIOS", status: "PAID", ...cash.transactions },
       select: { amount: true },
     }),
   ]);
 
-  const inPeriod = (date: Date) => isInBusinessMonth(date, monthStart.getFullYear(), monthStart.getMonth() + 1);
-  const invoices = rawInvoices.filter((invoice) => inPeriod(invoice.generatedAt));
-  const expenses = rawExpenses.filter((expense) => inPeriod(expense.date));
-  const cashInvoices = rawCashInvoices.filter((invoice) => inPeriod(invoice.paidAt ?? invoice.generatedAt));
-
   const recurringClientIds = clients.filter((client) => client.paymentDay && client.monthlyRate > 0 && client.status !== "PAUSED").map((client) => client.id);
   const [billingExceptions, closureRows] = await Promise.all([
-    getBillingExceptions(recurringClientIds, monthStart.getFullYear(), monthStart.getMonth() + 1),
+    getBillingExceptions(recurringClientIds, year, month),
     getClientMonthlyClosureRows(recurringClientIds, {
-      maxYear: monthStart.getFullYear(),
-      maxMonth: monthStart.getMonth() + 1,
+      maxYear: year,
+      maxMonth: month,
     }),
   ]);
   const exceptionsByClient = new Map(billingExceptions.map((exception) => [exception.clientId, exception]));
   const closuresByClient = new Map(
     closureRows
-      .filter((row) => row.year === monthStart.getFullYear() && row.month === monthStart.getMonth() + 1)
+      .filter((row) => row.year === year && row.month === month)
       .map((row) => [row.clientId, row])
   );
   const pendingClosureClients: Array<{
@@ -239,8 +242,7 @@ async function buildMonthlyFinancialSummary(userId: string, monthDate: Date): Pr
     const paymentDay = client.paymentDay ?? null;
     if (!paymentDay || client.monthlyRate <= 0 || client.status === "PAUSED") continue;
 
-    const startMonth = getRecurringStartMonth(new Date(client.billingStartDate ?? client.createdAt), paymentDay);
-    if (startMonth.getTime() > monthStart.getTime()) continue;
+    if (comparePeriods(firstBillingPeriod(client.billingStartDate ?? client.createdAt, paymentDay), period) > 0) continue;
 
     const exception = exceptionsByClient.get(client.id);
     const closure = closuresByClient.get(client.id);
@@ -254,14 +256,7 @@ async function buildMonthlyFinancialSummary(userId: string, monthDate: Date): Pr
         monthlyRate: client.monthlyRate,
       });
     }
-    let plannedAmount = client.monthlyRate;
-
-    if (closure) {
-      plannedAmount = closure.accrualStatus === "NONE" ? 0 : closure.accruedAmount;
-    } else {
-      if (exception?.type === "SKIP" || exception?.type === "MARK_AS_PAID") plannedAmount = 0;
-      if (exception?.type === "OVERRIDE_AMOUNT") plannedAmount = exception.overrideAmount ?? client.monthlyRate;
-    }
+    const plannedAmount = recurringCharge({ monthlyRate: client.monthlyRate, exception, closure });
 
     const billedAmount = billedInvoicesByClient.get(client.id) ?? 0;
     const extraAmount = Math.max(0, billedAmount - plannedAmount);
@@ -348,8 +343,8 @@ async function buildMonthlyFinancialSummary(userId: string, monthDate: Date): Pr
     cashInvoices.reduce((sum, invoice) => sum + invoice.amount, 0) +
     cashIncomeTransactions.reduce((sum, transaction) => sum + transaction.amount, 0);
   const collectedFromPriorPeriods =
-    cashInvoices.filter((invoice) => invoice.generatedAt < queryStart && !inPeriod(invoice.generatedAt)).reduce((sum, invoice) => sum + invoice.amount, 0) +
-    cashIncomeTransactions.filter((transaction) => transaction.createdAt < queryStart).reduce((sum, transaction) => sum + transaction.amount, 0);
+    cashInvoices.filter((invoice) => comparePeriods(calendarPeriod(invoice.generatedAt), period) < 0).reduce((sum, invoice) => sum + invoice.amount, 0) +
+    cashIncomeTransactions.filter((transaction) => comparePeriods(instantPeriod(transaction.createdAt), period) < 0).reduce((sum, transaction) => sum + transaction.amount, 0);
   const grossMargin = recognizedRevenue - directCosts;
   const operatingResult = grossMargin - operatingExpenses;
   const pendingReimbursements = pendingExpenses.reduce((sum, item) => sum + item.amount, 0);
@@ -395,9 +390,9 @@ async function buildMonthlyFinancialSummary(userId: string, monthDate: Date): Pr
 
   const summary: MonthlySummarySnapshot = {
     period: {
-      value: periodValue,
-      year: monthStart.getFullYear(),
-      month: monthStart.getMonth() + 1,
+      value: periodKey(period),
+      year,
+      month,
       isCurrentMonth,
       cutoffLabel,
     },
@@ -472,12 +467,11 @@ export async function getMonthlyFinancialSummaryFromDb(monthValue?: string): Pro
       return { success: false, error: "No autorizado" };
     }
 
-    const monthDate = resolveSummaryMonth(monthValue);
-    const previousMonthDate = new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1);
+    const period = resolveSummaryPeriod(monthValue);
 
     const [currentSummary, previousSummary] = await Promise.all([
-      buildMonthlyFinancialSummary(userId, monthDate),
-      buildMonthlyFinancialSummary(userId, previousMonthDate),
+      buildMonthlyFinancialSummary(userId, period),
+      buildMonthlyFinancialSummary(userId, shiftPeriod(period, -1)),
     ]);
 
     return {
@@ -508,12 +502,12 @@ export async function getFinanceDashboardPeriodSnapshotsFromDb(
       return { success: false, error: "No autorizado" };
     }
 
-    const uniqueMonths = Array.from(new Set(monthValues))
-      .map((value) => resolveSummaryMonth(value))
-      .sort((a, b) => a.getTime() - b.getTime());
+    const periods = Array.from(new Set(monthValues))
+      .map((value) => resolveSummaryPeriod(value))
+      .sort(comparePeriods);
 
     const snapshots = await Promise.all(
-      uniqueMonths.map((monthDate) => buildMonthlyFinancialSummary(userId, monthDate))
+      periods.map((period) => buildMonthlyFinancialSummary(userId, period))
     );
 
     return { success: true, data: snapshots };

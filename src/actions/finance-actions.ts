@@ -19,12 +19,27 @@ import {
 import type { ApiResponse } from "@/types";
 import type { Invoice, Prisma, User, Transaction } from "@prisma/client";
 import { resolveRoleCode } from "@/lib/roles";
-import { ecuadorMonthTimestampRange } from "@/lib/business-month";
+import { accrualDate, requirePastOrCurrentPeriod, resolvePaidAt } from "@/lib/finance-payment-state";
+import {
+  calendarDateWhere,
+  calendarDaysBetween,
+  calendarPeriod,
+  comparePeriods,
+  currentPeriod,
+  ecuadorCalendarDate,
+  instantPeriod,
+  instantWhere,
+  periodKey,
+  periodRange,
+} from "@/lib/finance-periods";
+import { periodsBetween } from "@/lib/finance-recurring";
+import { periodCashWhere } from "@/lib/finance-treasury-logic";
 
 // Import services
 import {
   createInvoiceInDb,
   registerPaymentInDb,
+  registerRecurringPaymentInDb,
   markInvoiceAsPaidInDb,
   updateInvoiceInDb,
   getInvoiceByIdFromDb,
@@ -44,6 +59,7 @@ import {
   createTransactionInDb,
   updateTransactionInDb,
   markTransactionAsPaidInDb,
+  updateTransactionsStatusInDb,
   cancelTransactionInDb,
   getTransactionByIdFromDb,
   getReceivablesFromDb,
@@ -74,7 +90,6 @@ import {
 } from "@/lib/finance-monthly-close-service";
 import {
   canReadStrategicClientAnalytics,
-  getCurrentEcuadorMonthRange,
   getStrategicClientScope,
 } from "@/lib/finance-strategic-access";
 export type {
@@ -207,7 +222,7 @@ export async function getStrategicClientAnalyticsPlans():
       };
     }
 
-    const { start, end } = getCurrentEcuadorMonthRange();
+    const monthRange = periodRange(currentPeriod());
     const clients = await db.client.findMany({
       select: {
         id: true,
@@ -224,7 +239,7 @@ export async function getStrategicClientAnalyticsPlans():
           where: {
             OR: [
               { status: { in: ["PENDING", "OVERDUE"] } },
-              { status: "PAID", generatedAt: { gte: start, lt: end } },
+              { status: "PAID", ...calendarDateWhere("generatedAt", monthRange) },
             ],
           },
           select: { amount: true, status: true, dueDate: true },
@@ -233,14 +248,14 @@ export async function getStrategicClientAnalyticsPlans():
           where: {
             type: "REEL",
             status: "PUBLISHED",
-            publishedAt: { gte: start, lt: end },
+            publishedAt: instantWhere(monthRange),
           },
           select: { id: true },
         },
         shootings: {
           where: {
             status: "COMPLETED",
-            startTime: { gte: start, lt: end },
+            startTime: instantWhere(monthRange),
           },
           select: { id: true },
         },
@@ -278,6 +293,7 @@ export async function createInvoice(input: unknown): Promise<ApiResponse<DataOf<
       clientId: validatedData.clientId,
       dueDate: validatedData.dueDate,
       generatedAt: validatedData.generatedAt,
+      paidAt: validatedData.status === "PAID" ? resolvePaidAt(validatedData.paidAt) : undefined,
     });
     revalidateFinanceViews();
     return { success: true, data: invoice };
@@ -317,7 +333,7 @@ export async function markInvoiceAsPaid(
 ): Promise<ApiResponse<DataOf<typeof markInvoiceAsPaidInDb>>> {
   try {
     await requireAdmin();
-    const invoice = await markInvoiceAsPaidInDb(invoiceId, parsePaidAt(paidAt));
+    const invoice = await markInvoiceAsPaidInDb(invoiceId, resolvePaidAt(paidAt));
     revalidateFinanceViews();
     return { success: true, data: invoice };
   } catch (error) {
@@ -326,13 +342,6 @@ export async function markInvoiceAsPaid(
       error: error instanceof Error ? error.message : "Error al marcar como pagada",
     };
   }
-}
-
-function parsePaidAt(value?: string): Date {
-  if (!value) return new Date();
-  const [y, m, d] = value.split("-").map(Number);
-  const date = new Date(y, (m ?? 1) - 1, d ?? 1, 12);
-  return Number.isNaN(date.getTime()) ? new Date() : date;
 }
 
 /**
@@ -361,42 +370,13 @@ export async function markRecurringAsPaid(
     const year = parseInt(yearStr, 10);
     const month = parseInt(monthStr, 10);
 
-    const client = await db.client.findUnique({
-      where: { id: clientId },
-      select: { id: true, paymentDay: true, name: true },
-    });
-
-    if (!client) {
-      return { success: false, error: "Cliente no encontrado" };
-    }
-
-    const paymentDay = client.paymentDay ?? 1;
-    const lastDay = new Date(year, month, 0).getDate();
-    const day = Math.min(paymentDay, lastDay);
-    const generatedAt = new Date(year, month - 1, day);
-
-    // 1. Create PAID invoice: generatedAt = mes devengado, paidAt = fecha real de cobro
-    await createInvoiceInDb({
-      amount,
-      status: "PAID",
+    await registerRecurringPaymentInDb({
       clientId,
-      generatedAt,
-      paidAt: parsePaidAt(options.paidAt),
+      period: requirePastOrCurrentPeriod({ year, month }),
+      amount,
+      paidAt: resolvePaidAt(options.paidAt),
+      settlesPeriod: options.settlesPeriod !== false,
     });
-
-    // Abono parcial: el saldo restante sigue apareciendo en Por Cobrar
-    if (options.settlesPeriod === false) {
-      revalidateFinanceViews();
-      return { success: true, data: { clientId, year, month } };
-    }
-
-    // 2. Insert MARK_AS_PAID billing exception (removes from receivables)
-    await db.$executeRaw`
-      INSERT INTO "ClientBillingException" ("id", "clientId", "year", "month", "type", "reason", "createdAt", "updatedAt")
-      VALUES (${`cbe-${clientId}-${year}-${month}`}, ${clientId}, ${year}, ${month}, 'MARK_AS_PAID', 'Marcado como pagado desde Por Cobrar', NOW(), NOW())
-      ON CONFLICT ("clientId", "year", "month")
-      DO UPDATE SET "type" = 'MARK_AS_PAID', "reason" = 'Marcado como pagado desde Por Cobrar', "updatedAt" = NOW()
-    `;
 
     revalidateFinanceViews();
     return { success: true, data: { clientId, year, month } };
@@ -415,7 +395,10 @@ export async function updateInvoice(
   try {
     await requireAdmin();
     const validatedData = updateInvoiceSchema.parse(input);
-    const invoice = await updateInvoiceInDb(id, validatedData);
+    const invoice = await updateInvoiceInDb(id, {
+      ...validatedData,
+      paidAt: validatedData.paidAt ? resolvePaidAt(validatedData.paidAt) : undefined,
+    });
     revalidateFinanceViews();
     return { success: true, data: invoice };
   } catch (error) {
@@ -584,6 +567,9 @@ export async function createTransaction(input: unknown): Promise<ApiResponse<Dat
       validatedData.userId = undefined;
     }
     const transaction = await createTransactionInDb(validatedData, session.user.id, resolveRoleCode(session.user) ?? "USER");
+    // Un fallo del servicio es un fallo de la acción: envuelto como éxito, la
+    // cola offline daba por guardado un movimiento que nunca se registró.
+    if (!transaction.success) return { success: false, error: transaction.error };
     revalidateFinanceViews();
     return { success: true, data: transaction };
   } catch (error) {
@@ -617,13 +603,14 @@ export async function updateTransaction(
 }
 
 export async function markTransactionAsPaid(
-  transactionId: string
+  transactionId: string,
+  paidAt?: string
 ): Promise<DataOf<typeof markTransactionAsPaidInDb>> {
   try {
     await requireAdmin();
     // El servicio ya responde con ApiResponse: propagar su fallo en vez de
     // envolverlo como éxito (la cola offline descartaría la operación).
-    const result = await markTransactionAsPaidInDb(transactionId);
+    const result = await markTransactionAsPaidInDb(transactionId, paidAt);
     if (result.success) revalidateFinanceViews();
     return result;
   } catch (error) {
@@ -771,22 +758,12 @@ export async function bulkUpdateTransactionStatus(
       return { success: false, error: "Estado inválido" };
     }
 
-    // Actualizar todas las transacciones seleccionadas
-    const result = await db.transaction.updateMany({
-      where: {
-        id: {
-          in: transactionIds,
-        },
-      },
-      data: {
-        status: newStatus,
-      },
-    });
+    const updated = await updateTransactionsStatusInDb(transactionIds, newStatus);
 
     revalidatePath("/finance");
     return { 
       success: true, 
-      data: { updated: result.count }
+      data: { updated }
     };
   } catch (error) {
     return {
@@ -855,8 +832,7 @@ export async function getClientAccountStatus(
 ): Promise<ApiResponse<any>> {
   try {
     await requireAdmin();
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const today = ecuadorCalendarDate();
 
     const clientInvoices = await db.invoice.findMany({
       where: { clientId },
@@ -880,32 +856,24 @@ export async function getClientAccountStatus(
       ...clientInvoices
         .filter((inv) => inv.status === "PENDING")
         .map((inv) => {
-          const invoiceDate = new Date(inv.generatedAt);
-          const daysDiff = Math.floor(
-            (today.getTime() - invoiceDate.getTime()) / (1000 * 60 * 60 * 24)
-          );
           return {
             id: inv.id,
             description: `Factura - ${inv.client.name}`,
             amount: inv.amount,
-            date: invoiceDate,
-            daysOverdue: daysDiff > 0 ? daysDiff : 0,
+            date: inv.generatedAt,
+            daysOverdue: Math.max(0, calendarDaysBetween(inv.generatedAt, today)),
             sourceType: "INVOICE" as const,
           };
         }),
       ...clientTransactions
         .filter((t) => t.status === "PENDING")
         .map((t) => {
-          const transactionDate = new Date(t.createdAt);
-          const daysDiff = Math.floor(
-            (today.getTime() - transactionDate.getTime()) / (1000 * 60 * 60 * 24)
-          );
           return {
             id: t.id,
             description: t.description || "Transacción",
             amount: t.amount,
-            date: transactionDate,
-            daysOverdue: daysDiff > 0 ? daysDiff : 0,
+            date: t.createdAt,
+            daysOverdue: Math.max(0, calendarDaysBetween(ecuadorCalendarDate(t.createdAt), today)),
             sourceType: "TRANSACTION" as const,
           };
         }),
@@ -988,35 +956,20 @@ export async function getAvailableExpenseMonths(): Promise<
       }),
     ]);
 
-    const oldestDate = (() => {
-      const dates: Date[] = [];
-      if (oldestExpense?.date) dates.push(oldestExpense.date);
-      if (oldestTransaction?.createdAt) dates.push(oldestTransaction.createdAt);
-      if (dates.length === 0) return new Date();
-      return new Date(Math.min(...dates.map((d) => d.getTime())));
-    })();
+    const now = currentPeriod();
+    const oldest = [
+      oldestExpense ? calendarPeriod(oldestExpense.date) : now,
+      oldestTransaction ? instantPeriod(oldestTransaction.createdAt) : now,
+    ].sort(comparePeriods)[0];
 
     const monthNames = [
       "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
       "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
     ];
 
-    const months: { value: string; label: string }[] = [];
-    const current = new Date();
-    let cursor = new Date(oldestDate.getFullYear(), oldestDate.getMonth(), 1);
-    const end = new Date(current.getFullYear(), current.getMonth(), 1);
-
-    while (cursor <= end) {
-      const year = cursor.getFullYear();
-      const month = String(cursor.getMonth() + 1).padStart(2, "0");
-      months.push({
-        value: `${year}-${month}`,
-        label: `${monthNames[cursor.getMonth()]} ${year}`,
-      });
-      cursor.setMonth(cursor.getMonth() + 1);
-    }
-
-    months.sort((a, b) => b.value.localeCompare(a.value));
+    const months = periodsBetween(oldest, now)
+      .reverse()
+      .map((period) => ({ value: periodKey(period), label: `${monthNames[period.month - 1]} ${period.year}` }));
 
     return { success: true, data: months };
   } catch (error) {
@@ -1258,21 +1211,18 @@ export async function getCajaDelMes(
       return { success: false, error: "No autorizado" };
     }
 
-    // Fechas de calendario (factura devengada, fecha del gasto): corte UTC.
-    const monthStart = new Date(year, month - 1, 1);
-    monthStart.setHours(0, 0, 0, 0);
-    const monthEnd = new Date(year, month, 0, 23, 59, 59, 999);
-    // Momento real de cada transacción: corte a medianoche de Ecuador, igual
-    // que la lista de transacciones.
-    const { start: txStart, end: txEnd } = ecuadorMonthTimestampRange(year, month);
+    // Caja por fecha real de cobro o pago, igual que Tesorería y Utilidades: un
+    // cobro de diciembre que llega en enero está en la caja de enero.
+    const range = periodRange({ year, month });
+    const cash = periodCashWhere(range);
 
     const [invoices, incomeTx, expenses, expenseTx, honorariosTx, movimientos] =
       await Promise.all([
-        db.invoice.findMany({ where: { status: "PAID", generatedAt: { gte: monthStart, lte: monthEnd } } }),
-        db.transaction.findMany({ where: { type: "INCOME", status: "PAID", createdAt: { gte: txStart, lte: txEnd } } }),
-        db.expense.findMany({ where: { date: { gte: monthStart, lte: monthEnd } } }),
-        db.transaction.findMany({ where: { type: "EXPENSE", status: "PAID", createdAt: { gte: txStart, lte: txEnd } } }),
-        db.transaction.findMany({ where: { type: "HONORARIOS", status: "PAID", createdAt: { gte: txStart, lte: txEnd } } }),
+        db.invoice.findMany({ where: { status: "PAID", ...cash.invoices } }),
+        db.transaction.findMany({ where: { type: "INCOME", status: "PAID", ...cash.transactions } }),
+        db.expense.findMany({ where: calendarDateWhere("date", range) }),
+        db.transaction.findMany({ where: { type: "EXPENSE", status: "PAID", ...cash.transactions } }),
+        db.transaction.findMany({ where: { type: "HONORARIOS", status: "PAID", ...cash.transactions } }),
         db.emergencyFundMovement.findMany({ where: { year, month } }),
       ]);
 
@@ -1318,13 +1268,10 @@ export async function getSettlementReport(
     const currentUserId = session.user.id;
     const isAdmin = resolveRoleCode(session.user) === "ADMIN";
 
-    const monthStart = new Date(year, month - 1, 1);
-    monthStart.setHours(0, 0, 0, 0);
-    const monthEnd = new Date(year, month, 0, 23, 59, 59, 999);
-    // Pagos, transacciones y horas trabajadas son momentos reales: el mes se
-    // corta a medianoche de Ecuador, como en la lista de transacciones. Las
-    // fechas de calendario (factura devengada, fecha del gasto) siguen en UTC.
-    const { start: txStart, end: txEnd } = ecuadorMonthTimestampRange(year, month);
+    // La liquidación es por mes devengado: un salario de diciembre pagado en
+    // enero cuenta como pagado en diciembre. Su salida de caja es de enero.
+    const range = periodRange({ year, month });
+    const accruedInMonth = { createdAt: instantWhere(range) };
 
     const users = await db.user.findMany({
       select: {
@@ -1340,7 +1287,7 @@ export async function getSettlementReport(
     const paidInvoices = await db.invoice.findMany({
       where: {
         status: "PAID",
-        generatedAt: { gte: monthStart, lte: monthEnd },
+        ...calendarDateWhere("generatedAt", range),
       },
     });
 
@@ -1348,7 +1295,7 @@ export async function getSettlementReport(
       where: {
         type: "INCOME",
         status: "PAID",
-        createdAt: { gte: txStart, lte: txEnd },
+        ...accruedInMonth,
       },
     });
 
@@ -1361,16 +1308,14 @@ export async function getSettlementReport(
     // empresa —que nunca se reembolsan a nadie— y los que alguien adelanto y
     // aun no se le devuelven. Ese dinero ya salio: tiene que reducir el bote.
     const periodExpenses = await db.expense.findMany({
-      where: {
-        date: { gte: monthStart, lte: monthEnd },
-      },
+      where: calendarDateWhere("date", range),
     });
 
     const paidExpenseTransactions = await db.transaction.findMany({
       where: {
         type: "EXPENSE",
         status: "PAID",
-        createdAt: { gte: txStart, lte: txEnd },
+        ...accruedInMonth,
       },
     });
 
@@ -1378,7 +1323,7 @@ export async function getSettlementReport(
       where: {
         type: "HONORARIOS",
         status: "PAID",
-        createdAt: { gte: txStart, lte: txEnd },
+        ...accruedInMonth,
       },
     });
 
@@ -1396,7 +1341,7 @@ export async function getSettlementReport(
     const allPaidTransactionsThisMonth = await db.transaction.findMany({
       where: {
         status: "PAID",
-        createdAt: { gte: txStart, lte: txEnd },
+        ...accruedInMonth,
       },
     });
 
@@ -1427,7 +1372,7 @@ export async function getSettlementReport(
             where: {
               userId: user.id,
               status: "COMPLETED",
-              startTime: { gte: txStart, lte: txEnd },
+              startTime: instantWhere(range),
             },
             select: { duration: true },
           });
@@ -1469,7 +1414,7 @@ export async function getSettlementReport(
             id: t.id,
             description: t.description,
             amount: t.amount,
-            paidAt: t.createdAt,
+            paidAt: t.paidAt ?? t.createdAt,
             kind: t.type === "HONORARIOS" ? ("HONORARIOS" as const) : ("SALARY" as const),
           }))
           .sort((a, b) => a.paidAt.getTime() - b.paidAt.getTime());
@@ -1532,28 +1477,38 @@ export async function processSalaryPayment(
       return { success: false, error: "Usuario receptor no encontrado" };
     }
 
-    const transaction = await db.transaction.create({
-      data: {
-        amount: validatedData.amount,
-        type: "EXPENSE",
-        status: "PAID",
-        description:
-          validatedData.description ||
-          `Pago de salario - ${validatedData.month}/${validatedData.year}`,
-        category: "SALARY",
-        userId: validatedData.recipientUserId,
-      },
-    });
+    const now = new Date();
+    const createdAt = accrualDate({ year: validatedData.year, month: validatedData.month }, now);
 
-    if (validatedData.includeReimbursements) {
-      await db.expense.updateMany({
-        where: {
-          paidByUserId: validatedData.recipientUserId,
-          reimbursed: false,
+    // El pago y los reembolsos que incluye se guardan juntos o no se guardan.
+    const transaction = await db.$transaction(async (tx) => {
+      const payment = await tx.transaction.create({
+        data: {
+          amount: validatedData.amount,
+          type: "EXPENSE",
+          status: "PAID",
+          description:
+            validatedData.description ||
+            `Pago de salario - ${validatedData.month}/${validatedData.year}`,
+          category: "SALARY",
+          userId: validatedData.recipientUserId,
+          createdAt,
+          paidAt: now,
         },
-        data: { reimbursed: true },
       });
-    }
+
+      if (validatedData.includeReimbursements) {
+        await tx.expense.updateMany({
+          where: {
+            paidByUserId: validatedData.recipientUserId,
+            reimbursed: false,
+          },
+          data: { reimbursed: true },
+        });
+      }
+
+      return payment;
+    });
 
     revalidatePath("/finance/settlement");
     revalidatePath("/finance");

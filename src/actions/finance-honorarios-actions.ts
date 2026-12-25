@@ -2,6 +2,7 @@
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { currentPeriod, instantWhere, periodRange } from "@/lib/finance-periods";
 import type { ApiResponse } from "@/types";
 
 export interface HonorariosUserRow {
@@ -25,11 +26,8 @@ export async function getHonorariosOverview(
       return { success: false, error: "No autorizado" };
     }
 
-    const now = new Date();
-    const m = month ?? now.getMonth() + 1;
-    const y = year ?? now.getFullYear();
-    const monthStart = new Date(y, m - 1, 1, 0, 0, 0, 0);
-    const monthEnd = new Date(y, m, 0, 23, 59, 59, 999);
+    const current = currentPeriod();
+    const range = periodRange({ year: year ?? current.year, month: month ?? current.month });
 
     const users = await db.user.findMany({
       select: {
@@ -47,7 +45,7 @@ export async function getHonorariosOverview(
     const paidTx = await db.transaction.findMany({
       where: {
         status: "PAID",
-        createdAt: { gte: monthStart, lte: monthEnd },
+        createdAt: instantWhere(range),
         OR: [
           { type: "HONORARIOS" },
           { type: "EXPENSE", category: "SALARY" },
