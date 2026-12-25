@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Calendar, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ecuadorCalendarDate } from "@/lib/finance-periods";
 
 interface FinanceHeaderActionsProps {
   clientPlans?: Array<{
@@ -68,7 +69,7 @@ export function FinanceHeaderActions({ clientPlans = [] }: FinanceHeaderActionsP
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);
-    link.setAttribute('download', `finance_report_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `finance_report_${ecuadorCalendarDate().toISOString().slice(0, 10)}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();

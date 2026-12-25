@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
+import { calendarPeriod, ecuadorCalendarDate, formatCalendarDay, periodLabel } from "@/lib/finance-periods";
 import { Check, MessageCircle, Loader2 } from "lucide-react";
 import {
   markTransactionAsPaid,
@@ -72,7 +71,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
   const openPaymentDialog = (item: Receivable) => {
     setPayingItem(item);
     setPayAmount(item.amount.toFixed(2));
-    setPayDate(format(new Date(), "yyyy-MM-dd"));
+    setPayDate(ecuadorCalendarDate().toISOString().slice(0, 10));
   };
 
   const confirmPayment = async () => {
@@ -114,7 +113,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
             id: buildFinanceOfflineQueueId("receivable"),
             kind: "MARK_TRANSACTION_PAID",
             createdAt: new Date().toISOString(),
-            payload: { transactionId, amount },
+            payload: { transactionId, amount, paidAt },
           });
         } else {
           enqueueFinanceAction({
@@ -136,7 +135,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
       if (sourceType === "INVOICE") {
         result = await markInvoiceAsPaid(transactionId, paidAt);
       } else if (sourceType === "TRANSACTION") {
-        result = await markTransactionAsPaid(transactionId);
+        result = await markTransactionAsPaid(transactionId, paidAt);
       } else if (sourceType === "RECURRING") {
         result = await markRecurringAsPaid(transactionId, amount, { paidAt, settlesPeriod });
       }
@@ -250,7 +249,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
                 </TableCell>
                 <TableCell>{transaction.description}</TableCell>
                 <TableCell className="text-muted-foreground">
-                  {format(new Date(transaction.date), "dd/MM/yyyy")}
+                  {formatCalendarDay(new Date(transaction.date))}
                 </TableCell>
                 <TableCell>
                   {isVeryOverdue ? (
@@ -372,7 +371,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
                 <p className="text-xs text-muted-foreground">
                   Se registra como ingreso devengado de{" "}
                   <span className="font-medium text-foreground">
-                    {format(new Date(payingItem.date), "MMMM yyyy", { locale: es })}
+                    {periodLabel(calendarPeriod(new Date(payingItem.date)))}
                   </span>
                   , cobrado en la fecha indicada.
                 </p>

@@ -101,6 +101,7 @@ export interface MarkTransactionPaidQueueItem extends FinanceOfflineQueueBase {
   payload: {
     transactionId: string;
     amount?: number;
+    paidAt?: string;
   };
 }
 

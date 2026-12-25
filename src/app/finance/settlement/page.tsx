@@ -9,6 +9,7 @@ import { AlertCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared";
 import { resolveRoleCode } from "@/lib/roles";
 import { formatCurrency } from "@/lib/currency-format";
+import { currentPeriod } from "@/lib/finance-periods";
 
 interface SettlementPageProps {
   searchParams: Promise<{ month?: string; year?: string }>;
@@ -68,13 +69,13 @@ export default async function SettlementPage({ searchParams }: SettlementPagePro
 
   // Obtener mes y año de los search params o usar el mes actual
   const params = await searchParams;
-  const now = new Date();
-  const currentMonth = params.month ? Number(params.month) : now.getMonth() + 1;
-  const currentYear = params.year ? Number(params.year) : now.getFullYear();
+  const current = currentPeriod();
+  const currentMonth = params.month ? Number(params.month) : current.month;
+  const currentYear = params.year ? Number(params.year) : current.year;
 
   // Validar mes y año
-  const month = currentMonth >= 1 && currentMonth <= 12 ? currentMonth : now.getMonth() + 1;
-  const year = currentYear >= 2000 && currentYear <= 2100 ? currentYear : now.getFullYear();
+  const month = currentMonth >= 1 && currentMonth <= 12 ? currentMonth : current.month;
+  const year = currentYear >= 2000 && currentYear <= 2100 ? currentYear : current.year;
 
   // Obtener datos
   const [reportsResult, usersResult, cajaResult] = await Promise.all([

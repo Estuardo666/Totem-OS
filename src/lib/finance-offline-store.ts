@@ -6,6 +6,7 @@ import type {
   ReceivablesSnapshot,
   TransactionsSnapshot,
 } from "@/lib/finance-offline-types";
+import { ecuadorCalendarDate } from "./finance-periods.ts";
 
 const QUEUE_KEY = "totem_finance_offline_queue";
 const CLIENTS_KEY = "totem_finance_clients_cache";
@@ -52,29 +53,46 @@ function withDate<T extends string | Date | undefined>(value: T) {
   return new Date(value);
 }
 
-function rehydrateQueueItem(item: FinanceOfflineQueueItem): FinanceOfflineQueueItem {
-  if (item.kind === "CREATE_INVOICE") {
-    return {
-      ...item,
-      payload: {
-        ...item.payload,
-        dueDate: withDate(item.payload.dueDate),
-        generatedAt: withDate(item.payload.generatedAt) ?? new Date(item.createdAt),
-      },
-    };
-  }
+/**
+ * Una operación guardada sin conexión pertenece al día en que se hizo, no al
+ * día en que se sincroniza: un cobro del 31 de diciembre enviado el 2 de enero
+ * sigue siendo de diciembre. Completa las fechas que el formulario dejó vacías.
+ */
+export function rehydrateQueueItem(item: FinanceOfflineQueueItem): FinanceOfflineQueueItem {
+  const queuedDate = ecuadorCalendarDate(new Date(item.createdAt));
+  const queuedDay = queuedDate.toISOString().slice(0, 10);
 
-  if (item.kind === "CREATE_EXPENSE") {
-    return {
-      ...item,
-      payload: {
-        ...item.payload,
-        date: withDate(item.payload.date) ?? new Date(item.createdAt),
-      },
-    };
+  switch (item.kind) {
+    case "CREATE_INVOICE":
+      return {
+        ...item,
+        payload: {
+          ...item.payload,
+          dueDate: withDate(item.payload.dueDate),
+          generatedAt: withDate(item.payload.generatedAt) ?? new Date(item.createdAt),
+          ...(item.payload.status === "PAID" && { paidAt: item.payload.paidAt ?? queuedDay }),
+        },
+      };
+    case "CREATE_EXPENSE":
+      return { ...item, payload: { ...item.payload, date: withDate(item.payload.date) ?? queuedDate } };
+    case "CREATE_TRANSACTION":
+      return {
+        ...item,
+        payload: {
+          ...item.payload,
+          periodMonth: item.payload.periodMonth ?? queuedDay.slice(0, 7),
+          ...(item.payload.status === "PAID" && { paidAt: item.payload.paidAt ?? queuedDay }),
+        },
+      };
+    case "MARK_INVOICE_PAID":
+      return { ...item, payload: { ...item.payload, paidAt: item.payload.paidAt ?? queuedDay } };
+    case "MARK_TRANSACTION_PAID":
+      return { ...item, payload: { ...item.payload, paidAt: item.payload.paidAt ?? queuedDay } };
+    case "MARK_RECURRING_PAID":
+      return { ...item, payload: { ...item.payload, paidAt: item.payload.paidAt ?? queuedDay } };
+    default:
+      return item;
   }
-
-  return item;
 }
 
 export function buildFinanceOfflineQueueId(prefix: string) {

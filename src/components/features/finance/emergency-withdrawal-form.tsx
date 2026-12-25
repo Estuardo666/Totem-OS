@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/use-toast";
 import { formatCurrency } from "@/lib/currency-format";
+import { currentPeriod } from "@/lib/finance-periods";
 
 interface EmergencyWithdrawalFormProps {
   currentBalance: number;
@@ -23,7 +24,6 @@ export function EmergencyWithdrawalForm({
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
 
-  const now = new Date();
 
   const handleSubmit = async () => {
     const parsedAmount = parseFloat(amount);
@@ -45,8 +45,7 @@ export function EmergencyWithdrawalForm({
       const result = await requestEmergencyWithdrawal({
         amount: parsedAmount,
         reason: reason.trim(),
-        month: now.getMonth() + 1,
-        year: now.getFullYear(),
+        ...currentPeriod(),
       });
 
       if (result.success) {

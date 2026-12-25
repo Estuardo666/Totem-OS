@@ -40,6 +40,7 @@ import { TransactionDialog } from "@/components/features/finance/transaction-dia
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatCurrencyWhole } from "@/lib/currency-format";
+import { calendarDay, currentPeriod, ecuadorCalendarDate, parsePeriod, periodKey, shiftPeriod } from "@/lib/finance-periods";
 
 type Receivable = {
   id: string;
@@ -316,10 +317,9 @@ function MiniBar({ value, color = "bg-emerald-500" }: { value: number; color?: s
 export function StrategicFinanceDashboard({ stats, profitability, clientPlans, receivables, periodSnapshots, userRole }: StrategicFinanceDashboardProps) {
   // Fecha fija durante la vida del componente: sin memo, cada render crea una
   // referencia nueva y anula el useMemo de selectedSnapshots.
-  const now = useMemo(() => new Date(), []);
-  const currentPeriodValue = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const previousDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const previousPeriodValue = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, "0")}`;
+  const currentMonth = useMemo(() => currentPeriod(), []);
+  const currentPeriodValue = periodKey(currentMonth);
+  const previousPeriodValue = periodKey(shiftPeriod(currentMonth, -1));
   const [period, setPeriod] = useState(currentPeriodValue);
   const [client, setClient] = useState("all");
   const [service, setService] = useState<ServiceFilter>("all");
@@ -332,12 +332,12 @@ export function StrategicFinanceDashboard({ stats, profitability, clientPlans, r
   );
   const selectedSnapshots = useMemo(() => {
     if (period === "last_6_months") return sortedSnapshots.slice(-6);
-    if (period === "ytd") return sortedSnapshots.filter((snapshot) => snapshot.period.year === now.getFullYear());
+    if (period === "ytd") return sortedSnapshots.filter((snapshot) => snapshot.period.year === currentMonth.year);
     return sortedSnapshots.filter((snapshot) => snapshot.period.value === period);
-  }, [now, period, sortedSnapshots]);
+  }, [currentMonth, period, sortedSnapshots]);
   const currentSnapshot = sortedSnapshots.find((snapshot) => snapshot.period.value === currentPeriodValue);
   const lastSelectedSnapshot = selectedSnapshots.at(-1);
-  const showClosure = period === currentPeriodValue && now.getDate() >= 21 && Boolean(currentSnapshot?.closureControl.pendingCount);
+  const showClosure = period === currentPeriodValue && calendarDay(ecuadorCalendarDate()).day >= 21 && Boolean(currentSnapshot?.closureControl.pendingCount);
   const selectedPlans = useMemo(() => clientPlans.filter((plan) => {
     if (client !== "all" && plan.id !== client) return false;
     return getServiceShare(plan, service) > 0;
@@ -361,9 +361,8 @@ export function StrategicFinanceDashboard({ stats, profitability, clientPlans, r
   }, [client, clientPlans, receivables, selectedSnapshots, service, stats.totalExpenses, stats.totalIncome]);
   const previousAggregate = useMemo(() => {
     if (period === "last_6_months" || period === "ytd") return null;
-    const selectedDate = new Date(`${period}-01T12:00:00`);
-    const previousDateForComparison = new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1);
-    const previousValue = `${previousDateForComparison.getFullYear()}-${String(previousDateForComparison.getMonth() + 1).padStart(2, "0")}`;
+    const selected = parsePeriod(period);
+    const previousValue = selected ? periodKey(shiftPeriod(selected, -1)) : null;
     const snapshot = sortedSnapshots.find((item) => item.period.value === previousValue);
     return snapshot ? aggregateSnapshots([snapshot], clientPlans, client, service) : null;
   }, [client, clientPlans, period, service, sortedSnapshots]);
@@ -493,7 +492,7 @@ export function StrategicFinanceDashboard({ stats, profitability, clientPlans, r
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `totem-finanzas-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `totem-finanzas-${ecuadorCalendarDate().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };

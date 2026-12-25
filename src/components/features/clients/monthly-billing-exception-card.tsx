@@ -42,6 +42,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { currentPeriod, periodKey } from "@/lib/finance-periods";
 
 type BillingExceptionFormInput = {
   clientId: string;
@@ -72,9 +73,7 @@ type MonthlyBillingExceptionCardProps = {
 };
 
 function getCurrentPeriodValue(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${now.getFullYear()}-${month}`;
+  return periodKey(currentPeriod());
 }
 
 function formatPeriod(month: number, year: number): string {

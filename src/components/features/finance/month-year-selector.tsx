@@ -1,6 +1,7 @@
 "use client";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { currentPeriod } from "@/lib/finance-periods";
 
 interface MonthYearSelectorProps {
   month: number;
@@ -24,15 +25,17 @@ const MONTHS = [
   "Diciembre",
 ];
 
-const CURRENT_YEAR = new Date().getFullYear();
-const YEARS = Array.from({ length: 5 }, (_, i) => CURRENT_YEAR - 2 + i);
-
 export function MonthYearSelector({
   month,
   year,
   onMonthChange,
   onYearChange,
 }: MonthYearSelectorProps) {
+  // Se calcula al mostrar el selector: una pestaña abierta desde diciembre
+  // también debe ofrecer el año nuevo.
+  const firstYear = currentPeriod().year - 2;
+  const years = Array.from({ length: 5 }, (_, i) => firstYear + i);
+
   return (
     <div className="flex gap-2">
       <Select value={month.toString()} onValueChange={(value) => onMonthChange(Number(value))}>
@@ -53,7 +56,7 @@ export function MonthYearSelector({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {YEARS.map((y) => (
+          {years.map((y) => (
             <SelectItem key={y} value={y.toString()}>
               {y}
             </SelectItem>

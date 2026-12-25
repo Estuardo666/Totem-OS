@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { currentPeriod, parsePeriod, periodKey, shiftPeriod } from "@/lib/finance-periods";
 import { cn } from "@/lib/utils";
 
 interface MonthlySummaryPeriodSelectorProps {
@@ -13,18 +14,12 @@ interface MonthlySummaryPeriodSelectorProps {
   className?: string;
 }
 
-function formatMonthValue(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  return `${date.getFullYear()}-${month}`;
-}
-
 function shiftMonth(monthValue: string, offset: number) {
-  const [year, month] = monthValue.split("-").map(Number);
-  return formatMonthValue(new Date(year, month - 1 + offset, 1));
+  return periodKey(shiftPeriod(parsePeriod(monthValue) ?? currentPeriod(), offset));
 }
 
 function isValidMonthValue(value: string) {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  return parsePeriod(value) !== null;
 }
 
 export function MonthlySummaryPeriodSelector({
@@ -37,7 +32,7 @@ export function MonthlySummaryPeriodSelector({
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [value, setValue] = useState(monthValue);
-  const currentMonthValue = formatMonthValue(new Date());
+  const currentMonthValue = periodKey(currentPeriod());
 
   useEffect(() => {
     setValue(monthValue);

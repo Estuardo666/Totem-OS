@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { TransactionDialog } from "@/components/features/finance/transaction-dialog";
 import { Plus } from "lucide-react";
 import type { FinancialStats } from "@/actions/finance-actions";
-import { format } from "date-fns";
+import { formatCalendarDay } from "@/lib/finance-periods";
 import { PageHeader } from "@/components/shared";
 import { formatCurrency } from "@/lib/currency-format";
 
@@ -103,7 +103,7 @@ export function PersonalFinanceDashboard({ stats, userId }: PersonalFinanceDashb
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{transaction.description}</p>
                       <p className="text-xs text-muted-foreground">
-                        {format(new Date(transaction.date), "dd/MM/yyyy")} · <span className={tone}>{label}</span>
+                        {formatCalendarDay(new Date(transaction.date))} · <span className={tone}>{label}</span>
                       </p>
                     </div>
                     <div className="shrink-0 text-sm font-semibold tabular-nums">{formatCurrency(transaction.amount)}</div>

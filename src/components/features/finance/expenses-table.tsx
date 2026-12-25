@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
+import { formatCalendarDay } from "@/lib/finance-periods";
 import { Check, Loader2, Edit, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { markExpenseAsReimbursed, markTransactionAsPaid } from "@/actions/finance-actions";
 import {
@@ -251,7 +251,7 @@ export function ExpensesTable({ expenses, onUpdate }: ExpensesTableProps) {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {format(new Date(expense.date), "dd/MM/yyyy")}
+                    {formatCalendarDay(new Date(expense.date))}
                   </TableCell>
                   <TableCell>
                     {expense.clientName ? (
