@@ -16,7 +16,7 @@ Sin estas correcciones, el 1 de enero habría producido cifras equivocadas en ga
 
 | Suite nueva | Código auditado | Esta rama |
 |---|---|---|
-| Finanzas: 16 casos × 4 zonas horarias | 52 de 64 fallan | 64 de 64 pasan |
+| Finanzas: 17 casos × 4 zonas horarias (el último, añadido después) | 52 de 64 fallan | 68 de 68 pasan |
 | Tarifas, asistente, horas, contenido y SRI: 10 casos × 4 zonas | 22 de 40 fallan | 40 de 40 pasan |
 
 La simulación de finanzas se amplió después de esa medición con el histórico, la exportación y el asistente. El caso ya fallaba antes de ampliarlo.

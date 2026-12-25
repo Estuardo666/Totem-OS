@@ -302,6 +302,19 @@ rolloverTest("el salario de diciembre pagado en enero salda diciembre y sale de 
   assert.equal(ok(await getMonthlyFinancialSummaryFromDb("2027-01")).treasury.paidCashOut, 300);
 });
 
+rolloverTest("un honorario pagado el 31 de diciembre y registrado en enero sale de la caja de diciembre", async () => {
+  setNow(ec("2027-01-08 10:00:00"));
+  const honorario = { type: "HONORARIOS", amount: 250, status: "PAID", userId: EDITOR, periodMonth: "2026-12" };
+  ok(await actions.createTransaction({ ...honorario, paidAt: "2026-12-31" }));
+
+  const caja = async (month, year) => ok(await actions.getCajaDelMes(month, year)).honorarios;
+  assert.deepEqual([await caja(12, 2026), await caja(1, 2027)], [250, 0]);
+  const cashOut = async (month) => ok(await getMonthlyFinancialSummaryFromDb(month)).treasury.paidCashOut;
+  assert.deepEqual([await cashOut("2026-12"), await cashOut("2027-01")], [250, 0]);
+  const overview = async (month, year) => ok(await getHonorariosOverview(month, year)).find((row) => row.userId === EDITOR).paidThisMonth;
+  assert.deepEqual([await overview(12, 2026), await overview(1, 2027)], [250, 0]);
+});
+
 // ---------------------------------------------------------------------------
 // Utilidades y fondo
 // ---------------------------------------------------------------------------

@@ -63,6 +63,7 @@ En producción, los $150 del 1 de enero se sumaban a diciembre.
 | Pago parcial entre años | Conserva el saldo en su mes | Pasa |
 | Deuda de diciembre pendiente | Sigue en cobranza | Pasa |
 | Honorario de diciembre pendiente | Salda diciembre, sale de la caja de enero | Pasa |
+| Honorario pagado el 31 de diciembre y registrado en enero | Sale de la caja de diciembre | Pasa |
 | Reembolso pendiente | Se conserva | Pasa |
 | Fondo de emergencia | Mantiene saldo; aportes simultáneos no se pierden | Pasa |
 | Distribución aprobada | Conserva importes y estado | Pasa |
@@ -88,7 +89,7 @@ Los 17 instantes críticos se comprueban con el proceso en UTC, America/Guayaqui
 | `npm run lint` | 0 errores, 15 avisos | 0 errores, los mismos 15 avisos |
 | `npm run test:unit` | 322 de 322 | 355 de 355 |
 | Integración existente | 45 de 45 (CI de `main`) | 45 de 45 |
-| Cambio de año, finanzas | 12 de 64 | 64 de 64 |
+| Cambio de año, finanzas | 12 de 64 | 68 de 68, con un caso añadido después |
 | Cambio de año, resto | 18 de 40 | 40 de 40 |
 | Modal de transacciones en Chrome | No se midió | 1 de 1 |
 | `npx prisma validate` | Válido | Válido |
