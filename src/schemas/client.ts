@@ -109,7 +109,10 @@ export const clientSchema = z.object({
 });
 
 export const createClientSchema = clientSchema.omit({ id: true });
-export const updateClientSchema = clientSchema.partial();
+export const updateClientSchema = clientSchema.partial().extend({
+  // Al pausar o reactivar: meses sin pago ("2026-12") que se decidió no cobrar.
+  waivedPeriods: z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)).max(240).optional(),
+});
 
 export const clientBillingExceptionTypeSchema = z.enum([
   "SKIP",

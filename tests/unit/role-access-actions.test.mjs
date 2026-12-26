@@ -135,6 +135,7 @@ for (const role of [null, "USER", "EDITOR"]) {
       () => content.updateTaskClient(taskId, clientId), () => content.deleteTask(taskId),
       () => content.bulkUpdateTasks({ taskIds: [taskId, "foreign"], status: "PUBLISHED" }),
       () => clients.generateShareToken(clientId), () => clients.createClient({}), () => clients.updateClient(clientId, {}),
+      () => clients.getClientPauseBillingPlan(clientId, "PAUSED"),
       () => clients.addCredential({}), () => clients.deleteCredential("credential"),
       () => clients.saveCredentialGroup({}), () => clients.deleteCredentialGroup({}),
       () => clients.getClientProfitability(clientId),

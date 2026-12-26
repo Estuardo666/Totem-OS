@@ -1,6 +1,6 @@
 /** Reglas puras de las mensualidades recurrentes, por cliente + año + mes. */
 
-import { calendarDay, comparePeriods, daysInPeriod, shiftPeriod, type Period } from "./finance-periods.ts";
+import { calendarDay, comparePeriods, daysInPeriod, periodKey, shiftPeriod, type Period } from "./finance-periods.ts";
 
 export type RecurringException = { type: string; overrideAmount: number | null };
 export type RecurringClosure = { accrualStatus: string; accruedAmount: number };
@@ -45,4 +45,27 @@ export function recurringCharge(input: {
 /** Lo que falta por cobrar de una mensualidad. */
 export function recurringBalance(charge: number, paid: number): number {
   return Math.max(0, roundCurrency(charge - paid));
+}
+
+/** Motivo de los meses que la app exonera por una pausa. El más reciente marca desde cuándo rige. */
+export const PAUSE_REASON = "Cliente en pausa";
+/** Motivo de los meses que conservan la tarifa anterior: los fija la app, no son una decisión del usuario. */
+export const RATE_FREEZE_REASON = "Fee congelado por cambio de tarifa";
+
+/** Un cliente pausado o inactivo no genera mensualidades nuevas. */
+export function isDormantStatus(status: string): boolean {
+  return status === "PAUSED" || status === "INACTIVE";
+}
+
+/**
+ * Meses sin decisión propia que cubre una pausa en curso, desde `pausedFrom`
+ * hasta `end`. Los anteriores a la pausa siguen siendo deuda.
+ */
+export function pausedPeriods(input: {
+  pausedFrom: Period | null | undefined;
+  end: Period;
+  decided: ReadonlySet<string>;
+}): Period[] {
+  if (!input.pausedFrom) return [];
+  return periodsBetween(input.pausedFrom, input.end).filter((period) => !input.decided.has(periodKey(period)));
 }

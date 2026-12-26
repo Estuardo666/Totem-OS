@@ -72,6 +72,7 @@ export function MonthlySummaryPeriodSelector({
         type="month"
         value={value}
         max={currentMonthValue}
+        clearable={false}
         aria-label="Mes consultado"
         className="h-8 w-[150px] border-0 bg-transparent px-1 text-center text-sm shadow-none focus-visible:ring-0"
         disabled={isPending}

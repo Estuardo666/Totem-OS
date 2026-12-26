@@ -31,7 +31,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
-import { updateClient, deleteClient } from "@/actions/client-actions";
+import { deleteClient, getClientPauseBillingPlan, updateClient } from "@/actions/client-actions";
+import type { PauseBillingPlan } from "@/lib/client-pause-service";
+import { ClientPauseBillingDialog } from "./client-pause-billing-dialog";
 
 const CLIENT_STATUS_OPTIONS = [
   { value: "ACTIVE", label: "Activo" },
@@ -65,11 +67,12 @@ export function ClientCardContextMenu({
   isAdmin = false,
 }: ClientCardContextMenuProps) {
   const router = useRouter();
-  const { toast } = useToast();
+  const { toast, dismiss } = useToast();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [pauseChange, setPauseChange] = useState<{ status: ClientStatus; plan: PauseBillingPlan } | null>(null);
 
-  const handleStatusChange = async (status: ClientStatus) => {
+  const handleStatusChange = async (status: ClientStatus, waivedPeriods?: string[]) => {
     if (status === client.status) return;
     const statusLabel =
       CLIENT_STATUS_OPTIONS.find((option) => option.value === status)?.label || status;
@@ -79,7 +82,17 @@ export function ClientCardContextMenu({
       description: "Se esta cambiando el estado del cliente.",
     });
     try {
-      const result = await updateClient(client.id, { status });
+      if (!waivedPeriods) {
+        const plan = await getClientPauseBillingPlan(client.id, status);
+        if (!plan.success || !plan.data) throw new Error(plan.error);
+        if (plan.data.months.length > 0) {
+          dismiss();
+          setPauseChange({ status, plan: plan.data });
+          return;
+        }
+      }
+      const result = await updateClient(client.id, { status, waivedPeriods });
+      setPauseChange(null);
       if (result.success) {
         toast({
           title: "Estado actualizado",
@@ -199,6 +212,15 @@ export function ClientCardContextMenu({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+
+      <ClientPauseBillingDialog
+        plan={pauseChange?.plan ?? null}
+        nextStatus={pauseChange?.status}
+        clientName={client.name}
+        isPending={isProcessing}
+        onCancel={() => setPauseChange(null)}
+        onConfirm={(waivedPeriods) => pauseChange && void handleStatusChange(pauseChange.status, waivedPeriods)}
+      />
 
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent>
