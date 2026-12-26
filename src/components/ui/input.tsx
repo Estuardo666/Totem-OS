@@ -20,7 +20,7 @@ function normalizeDecimalSeparator(input: HTMLInputElement) {
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, type, inputMode, onChange, onInput, clearable, ...props }, ref) => {
     const shape = cn(
-      "flex h-10 w-full min-w-0 rounded-full border border-transparent bg-foreground/[0.045] px-4 py-2 text-sm text-foreground file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground hover:bg-primary/[0.1] focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-50 transition-colors duration-260 ease-soft",
+      "flex h-10 w-full min-w-0 rounded-control border border-transparent bg-foreground/[0.045] px-4 py-2 text-sm text-foreground file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground hover:bg-primary/[0.1] focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-50 transition-colors duration-260 ease-soft",
       withoutShape(className)
     );
 

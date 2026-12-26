@@ -46,7 +46,7 @@ export function PostStrip({ posts, className }: { posts: PostCardData[]; classNa
           <>
             <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl bg-muted">
               <Thumb src={p.miniatura} />
-              <span className="absolute left-1.5 top-1.5 rounded-full bg-black/55 px-1.5 py-0.5 text-xs font-medium text-white backdrop-blur">
+              <span className="absolute left-1.5 top-1.5 rounded-sm bg-black/55 px-1.5 py-0.5 text-xs font-medium text-white backdrop-blur">
                 {p.formato}
               </span>
             </div>

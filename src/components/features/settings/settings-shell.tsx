@@ -74,7 +74,7 @@ export function SettingsShell({ panels }: { panels: SettingsPanel[] }) {
                       aria-current={active === panel.id ? "page" : undefined}
                       onClick={() => select(panel.id)}
                       className={cn(
-                        "flex h-9 w-full items-center rounded-full px-3.5 text-left text-sm transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "flex h-9 w-full items-center rounded-control px-3.5 text-left text-sm transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active === panel.id
                           ? "bg-primary/[0.1] font-medium text-foreground"
                           : "text-foreground/70 hover:bg-primary/[0.1] hover:text-foreground"

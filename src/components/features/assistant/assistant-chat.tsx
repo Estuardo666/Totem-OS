@@ -90,7 +90,7 @@ export function Avatar({ src, name, className }: { src?: string | null; name: st
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-border",
+        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-avatar bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-border",
         className
       )}
     >
@@ -156,7 +156,7 @@ function DraftCard({ draft }: { draft: DraftOutput }) {
     >
       <div className="flex items-center justify-between border-b px-4 py-2.5">
         <p className="text-sm font-semibold">{DRAFT_TITLES[draft.action] ?? draft.action}</p>
-        <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+        <span className="rounded-sm bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
           Por confirmar
         </span>
       </div>
@@ -268,7 +268,7 @@ function AssistantMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-sm",
+        "flex shrink-0 items-center justify-center rounded-avatar bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-sm",
         className
       )}
     >
@@ -357,7 +357,7 @@ export function AssistantChat({
                       {...enter}
                       transition={{ duration: 0.25, ease: EASE_OUT, delay: 0.08 + i * 0.04 }}
                       onClick={() => send(s)}
-                      className="rounded-full border bg-card px-3.5 py-1.5 text-sm text-muted-foreground transition-[transform,color,background-color] duration-150 hover:bg-primary/[0.1] hover:text-foreground active:scale-[0.97]"
+                      className="rounded-control-sm border bg-card px-3.5 py-1.5 text-sm text-muted-foreground transition-[transform,color,background-color] duration-150 hover:bg-primary/[0.1] hover:text-foreground active:scale-[0.97]"
                     >
                       {s}
                     </motion.button>

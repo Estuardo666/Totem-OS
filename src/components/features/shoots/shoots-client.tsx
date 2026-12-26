@@ -23,7 +23,7 @@ export function ShootsClient({ shootings, clients }: ShootsClientProps) {
           <>
             <Button
               onClick={() => document.getElementById("shoots-new-button")?.click()}
-              className="rounded-full shadow-sm"
+              className="shadow-sm"
               size="sm"
             >
               <Plus className="h-4 w-4" />

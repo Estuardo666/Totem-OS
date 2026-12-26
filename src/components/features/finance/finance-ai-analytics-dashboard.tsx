@@ -340,7 +340,7 @@ export function FinanceAiAnalyticsDashboard({ stats, clientPlans }: FinanceAiAna
       <section className="rounded-2xl border border-border/60 bg-card p-6 md:p-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-3xl space-y-4">
-            <Badge variant="secondary" className="w-fit rounded-full px-3 py-1 text-xs">Analíticas IA</Badge>
+            <Badge variant="secondary" className="w-fit px-3 py-1 text-xs">Analíticas IA</Badge>
             <div className="space-y-3">
               <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Centro ejecutivo de analítica para monitorear desempeño, anticipar escenarios y priorizar decisiones.</h1>
               <p className="max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
@@ -351,7 +351,7 @@ export function FinanceAiAnalyticsDashboard({ stats, clientPlans }: FinanceAiAna
           <div className="flex flex-col items-start gap-3 rounded-lg border border-border/60 bg-muted/20 p-4 text-sm text-muted-foreground">
             <div className="flex items-center gap-2 text-foreground"><CalendarRange className="h-4 w-4" /> Última lectura</div>
             <div>{lastUpdated.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</div>
-            <Button variant="outline" size="sm" onClick={() => void loadPredictions()} className="rounded-full" disabled={isLoading}>
+            <Button variant="outline" size="sm" onClick={() => void loadPredictions()} disabled={isLoading}>
               <RefreshCw className="mr-2 h-4 w-4" /> Actualizar análisis
             </Button>
           </div>
@@ -382,7 +382,7 @@ export function FinanceAiAnalyticsDashboard({ stats, clientPlans }: FinanceAiAna
                 <p className="text-3xl font-semibold tracking-tight">{kpi.value}</p>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs text-muted-foreground">{kpi.detail}</span>
-                  <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", kpi.tone === "positive" ? "bg-emerald-50 text-emerald-700" : kpi.tone === "negative" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-700")}>{kpi.trend > 0 ? "+" : ""}{kpi.trend.toFixed(1)}%</span>
+                  <span className={cn("rounded-sm px-2.5 py-1 text-xs font-medium", kpi.tone === "positive" ? "bg-emerald-50 text-emerald-700" : kpi.tone === "negative" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-700")}>{kpi.trend > 0 ? "+" : ""}{kpi.trend.toFixed(1)}%</span>
                 </div>
               </CardContent>
             </Card>
@@ -429,7 +429,7 @@ export function FinanceAiAnalyticsDashboard({ stats, clientPlans }: FinanceAiAna
                           <p className="text-xs text-muted-foreground">{client.statusLabel}</p>
                         </div>
                       </div>
-                      <Badge variant="outline" className="rounded-full">{client.riskScore}/100</Badge>
+                      <Badge variant="outline">{client.riskScore}/100</Badge>
                     </div>
                     <Progress value={client.riskScore} className="h-2" />
                     <div className="rounded-xl bg-muted/20 p-3 text-xs leading-5 text-muted-foreground">
@@ -577,7 +577,7 @@ export function FinanceAiAnalyticsDashboard({ stats, clientPlans }: FinanceAiAna
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge className={cn("rounded-full", recommendation.priority === "high" ? "bg-rose-100 text-rose-700 hover:bg-rose-100" : recommendation.priority === "medium" ? "bg-amber-100 text-amber-800 hover:bg-amber-100" : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100")}>{recommendation.priority === "high" ? "Alta" : recommendation.priority === "medium" ? "Media" : "Baja"}</Badge>
+                          <Badge className={cn("", recommendation.priority === "high" ? "bg-rose-100 text-rose-700 hover:bg-rose-100" : recommendation.priority === "medium" ? "bg-amber-100 text-amber-800 hover:bg-amber-100" : "bg-emerald-100 text-emerald-700 hover:bg-emerald-100")}>{recommendation.priority === "high" ? "Alta" : recommendation.priority === "medium" ? "Media" : "Baja"}</Badge>
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">{recommendation.impactLabel}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{recommendation.actionLabel}</TableCell>

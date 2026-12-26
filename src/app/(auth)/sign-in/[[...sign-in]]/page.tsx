@@ -44,7 +44,7 @@ export default async function SignInPage({
     <main className="grid min-h-dvh w-full self-stretch bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* Formulario */}
       <section className="flex flex-col px-6 py-8 sm:px-10 lg:px-16">
-        <Suspense fallback={<Skeleton className="h-10 w-36 rounded-full" />}>
+        <Suspense fallback={<Skeleton className="h-10 w-36 rounded-control" />}>
           <BrandLogo />
         </Suspense>
 

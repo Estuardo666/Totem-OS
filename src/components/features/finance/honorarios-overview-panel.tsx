@@ -107,7 +107,7 @@ export function HonorariosOverviewPanel() {
                           <img
                             src={row.userImage}
                             alt=""
-                            className="h-6 w-6 rounded-full object-cover"
+                            className="h-6 w-6 rounded-avatar object-cover"
                           />
                         )}
                         <span className="font-medium">{row.userName}</span>

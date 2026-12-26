@@ -172,7 +172,7 @@ export function BrandingSettings() {
                   variant="destructive"
                   size="icon"
                   onClick={() => handleRemoveLogo("light")}
-                  className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <X className="h-3 w-3" />
                 </Button>
@@ -238,7 +238,7 @@ export function BrandingSettings() {
                   variant="destructive"
                   size="icon"
                   onClick={() => handleRemoveLogo("dark")}
-                  className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <X className="h-3 w-3" />
                 </Button>
@@ -304,7 +304,7 @@ export function BrandingSettings() {
                   variant="destructive"
                   size="icon"
                   onClick={() => handleRemoveLogo("favicon")}
-                  className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <X className="h-3 w-3" />
                 </Button>
@@ -371,7 +371,7 @@ export function BrandingSettings() {
                   variant="destructive"
                   size="icon"
                   onClick={handleRemoveBackground}
-                  className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   <X className="h-3 w-3" />
                 </Button>

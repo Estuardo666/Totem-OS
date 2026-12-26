@@ -130,7 +130,7 @@ export function TaskReviewMediaRecorder({ mode, disabled = false, compact = fals
 
   if (state === "recording") {
     return (
-      <div className="flex items-center gap-2 rounded-full border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs sm:text-sm">
+      <div className="flex items-center gap-2 rounded-control-sm border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs sm:text-sm">
         <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" />
         <span>{mode === "video" ? "Grabando video" : "Grabando voz"} {formatTime(recordingTime)}</span>
         <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={stopRecording} disabled={disabled}>
@@ -149,8 +149,8 @@ export function TaskReviewMediaRecorder({ mode, disabled = false, compact = fals
           <audio controls src={previewUrl} className="w-full" />
         )}
         <div className="flex items-center justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" className="h-8 rounded-full px-3 text-xs" onClick={discardRecording}><Trash2 className="mr-1.5 h-3.5 w-3.5" />Descartar</Button>
-          <Button type="button" size="sm" className="h-8 rounded-full px-3 text-xs" onClick={useRecording}><Check className="mr-1.5 h-3.5 w-3.5" />Usar</Button>
+          <Button type="button" variant="ghost" size="sm" className="h-8 px-3 text-xs" onClick={discardRecording}><Trash2 className="mr-1.5 h-3.5 w-3.5" />Descartar</Button>
+          <Button type="button" size="sm" className="h-8 px-3 text-xs" onClick={useRecording}><Check className="mr-1.5 h-3.5 w-3.5" />Usar</Button>
         </div>
       </div>
     );
@@ -158,7 +158,7 @@ export function TaskReviewMediaRecorder({ mode, disabled = false, compact = fals
 
   if (state === "uploading") {
     return (
-      <div className="flex items-center gap-2 rounded-full border border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground sm:text-sm">
+      <div className="flex items-center gap-2 rounded-control-sm border border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground sm:text-sm">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         Subiendo grabación...
       </div>
@@ -166,7 +166,7 @@ export function TaskReviewMediaRecorder({ mode, disabled = false, compact = fals
   }
 
   return (
-    <Button type="button" variant="outline" size="sm" className="h-8 rounded-full px-3 text-xs" onClick={startRecording} disabled={disabled}>
+    <Button type="button" variant="outline" size="sm" className="h-8 px-3 text-xs" onClick={startRecording} disabled={disabled}>
       {mode === "video" ? <Camera className="mr-1.5 h-3.5 w-3.5" /> : <Mic className="mr-1.5 h-3.5 w-3.5" />}
       {compact ? (mode === "video" ? "Video" : "Voz") : mode === "video" ? "Grabar video" : "Mensaje de voz"}
     </Button>

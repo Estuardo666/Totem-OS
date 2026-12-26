@@ -205,7 +205,7 @@ export function ShootsCalendar({
               variant="outline"
               size="sm"
               onClick={goToToday}
-              className="rounded-full px-3 md:px-4 text-xs md:text-sm"
+              className="px-3 md:px-4 text-xs md:text-sm"
             >
               Hoy
             </Button>
@@ -235,7 +235,7 @@ export function ShootsCalendar({
           {/* View Selector */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="rounded-full px-3 md:px-4 text-xs md:text-sm">
+              <Button variant="outline" size="sm" className="px-3 md:px-4 text-xs md:text-sm">
                 {VIEW_LABELS[view]} ▾
               </Button>
             </DropdownMenuTrigger>
@@ -397,7 +397,7 @@ function MonthView({
                   }`}
                 >
                   <div
-                    className={`text-sm mb-1 w-7 h-7 flex items-center justify-center rounded-full ${
+                    className={`text-sm mb-1 w-7 h-7 flex items-center justify-center rounded-control-sm ${
                       isToday
                         ? "bg-primary text-primary-foreground"
                         : isCurrentMonth
@@ -628,7 +628,7 @@ function WeekView({
                 {format(day, "EEE", { locale: es })}
               </div>
               <div
-                className={`text-lg font-semibold w-10 h-10 mx-auto flex items-center justify-center rounded-full ${
+                className={`text-lg font-semibold w-10 h-10 mx-auto flex items-center justify-center rounded-control ${
                   isToday ? "bg-primary text-primary-foreground" : ""
                 }`}
               >
@@ -763,7 +763,7 @@ function DayView({
             {format(currentDate, "EEEE", { locale: es })}
           </div>
           <div
-            className={`text-2xl font-semibold w-12 h-12 mx-auto flex items-center justify-center rounded-full ${
+            className={`text-2xl font-semibold w-12 h-12 mx-auto flex items-center justify-center rounded-control ${
               isToday ? "bg-primary text-primary-foreground" : ""
             }`}
           >

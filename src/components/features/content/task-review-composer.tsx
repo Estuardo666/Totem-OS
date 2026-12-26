@@ -180,15 +180,15 @@ export function TaskReviewComposer({
         }}
       />
       <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap sm:gap-2">
-        <Button type="button" variant="outline" size="sm" className="h-8 rounded-full px-3 text-xs" onClick={() => fileInputRef.current?.click()} disabled={disabled}>
+        <Button type="button" variant="outline" size="sm" className="h-8 px-3 text-xs" onClick={() => fileInputRef.current?.click()} disabled={disabled}>
           <Paperclip className="mr-1.5 h-3.5 w-3.5" />Adjuntar
         </Button>
         <TaskReviewMediaRecorder mode="video" compact disabled={disabled} onFileReady={async (file) => uploadFiles([file])} />
         <TaskReviewMediaRecorder mode="audio" compact disabled={disabled} onFileReady={async (file) => uploadFiles([file])} />
-        <div className="rounded-full border border-dashed border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground">
+        <div className="rounded-control-sm border border-dashed border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground">
           Pegar imagen o archivo
         </div>
-        <Button type="button" size="sm" className="ml-auto h-8 shrink-0 rounded-full px-4 text-xs" onClick={handleSubmit} disabled={isBusy}>
+        <Button type="button" size="sm" className="ml-auto h-8 shrink-0 px-4 text-xs" onClick={handleSubmit} disabled={isBusy}>
           {isBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
           {submitLabel}
         </Button>
@@ -200,7 +200,7 @@ export function TaskReviewComposer({
               key={attachment.id}
               type="button"
               onClick={() => setAttachments((current) => current.filter((item) => item.id !== attachment.id))}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs hover:bg-primary/[0.1]"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border px-2.5 py-1 text-xs hover:bg-primary/[0.1]"
             >
               {attachment.type === "image" ? <ImagePlus className="h-3 w-3" /> : attachment.type === "video" ? <Video className="h-3 w-3" /> : <Paperclip className="h-3 w-3" />}
               <span className="max-w-32 truncate sm:max-w-40">{attachment.label}</span>

@@ -141,7 +141,7 @@ export function ShareReportButton({
             variant="outline"
             size="sm"
             disabled={isCopying || isGenerating}
-            className={`rounded-full ${
+            className={`${
               copied ? "border-green-600 text-green-600" : ""
             }`}
           >
@@ -189,7 +189,7 @@ export function ShareReportButton({
       size="sm"
       onClick={handleGenerateAndCopy}
       disabled={isGenerating}
-      className={`rounded-full ${
+      className={`${
         copied ? "border-green-600 text-green-600" : ""
       }`}
     >

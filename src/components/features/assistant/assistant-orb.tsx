@@ -39,7 +39,7 @@ function SpokenText({ text, logos }: { text: string; logos: Record<string, strin
             <img
               src={logos[name]}
               alt=""
-              className="mr-1 inline-block h-[1.15em] w-[1.15em] -translate-y-px rounded-full object-cover ring-1 ring-black/5 align-middle"
+              className="mr-1 inline-block h-[1.15em] w-[1.15em] -translate-y-px rounded-avatar object-cover ring-1 ring-black/5 align-middle"
             />
             {part}
           </span>
@@ -462,7 +462,7 @@ export function AssistantOrb() {
           >
             <header className="flex items-center gap-2 px-3 pb-1 pt-3">
               <div className="flex flex-1 justify-center pl-9">
-                <div className="inline-flex rounded-full bg-muted/80 p-0.5 text-sm font-medium">
+                <div className="inline-flex rounded-control bg-muted/80 p-0.5 text-sm font-medium">
                   {(
                     [
                       { id: "voice", label: "Voz", icon: Mic },
@@ -474,14 +474,14 @@ export function AssistantOrb() {
                       type="button"
                       onClick={() => switchMode(id)}
                       className={cn(
-                        "relative flex items-center gap-1.5 rounded-full px-4 py-1.5 transition-colors duration-150",
+                        "relative flex items-center gap-1.5 rounded-control-sm px-4 py-1.5 transition-colors duration-150",
                         mode === id ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                       )}
                     >
                       {mode === id && (
                         <motion.span
                           layoutId="orb-mode"
-                          className="absolute inset-0 rounded-full bg-background shadow-sm"
+                          className="absolute inset-0 rounded-control-sm bg-background shadow-sm"
                           transition={{ type: "spring", duration: 0.35, bounce: 0.15 }}
                         />
                       )}
@@ -496,7 +496,7 @@ export function AssistantOrb() {
                 type="button"
                 onClick={close}
                 aria-label="Cerrar"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-muted/70 text-muted-foreground transition-[background-color,transform] duration-150 hover:bg-primary/[0.1] active:scale-[0.94]"
+                className="flex h-9 w-9 items-center justify-center rounded-control bg-muted/70 text-muted-foreground transition-[background-color,transform] duration-150 hover:bg-primary/[0.1] active:scale-[0.94]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -520,7 +520,7 @@ export function AssistantOrb() {
                   onClick={live ? stop : startVoice}
                   disabled={status === "connecting"}
                   className={cn(
-                    "flex h-11 items-center gap-2 rounded-full px-5 text-sm font-medium transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:opacity-60",
+                    "flex h-11 items-center gap-2 rounded-control px-5 text-sm font-medium transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:opacity-60",
                     live ? "bg-red-500/10 text-red-600 hover:bg-red-500/15" : "bg-primary text-primary-foreground hover:bg-primary/90"
                   )}
                 >
@@ -531,7 +531,7 @@ export function AssistantOrb() {
                   type="button"
                   onClick={() => switchMode("chat")}
                   aria-label="Escribir en el chat"
-                  className="flex h-11 w-11 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-[background-color,transform] duration-150 hover:bg-primary/[0.1] active:scale-[0.95]"
+                  className="flex h-11 w-11 items-center justify-center rounded-control bg-muted/80 text-muted-foreground transition-[background-color,transform] duration-150 hover:bg-primary/[0.1] active:scale-[0.95]"
                 >
                   <Keyboard className="h-4 w-4" />
                 </button>

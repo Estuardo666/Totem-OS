@@ -72,7 +72,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).map((p) => 
 const selectCls = "h-10 w-full appearance-none rounded-lg border bg-background pl-3 pr-8 text-sm transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function StatusPill({ status }: { status: string }) {
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${statusTone(status)}`}>{statusLabels[status] ?? status}</span>;
+  return <span className={`inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${statusTone(status)}`}>{statusLabels[status] ?? status}</span>;
 }
 
 function Select({ value, onChange, children, label }: { value: string; onChange: (v: string) => void; children: React.ReactNode; label?: string }) {
@@ -84,7 +84,7 @@ function Field({ label, hint, children }: { label: string; hint?: React.ReactNod
 }
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${checked ? "bg-emerald-500" : "bg-muted-foreground/30"}`}><span className={`inline-block size-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${checked ? "translate-x-[18px]" : "translate-x-0.5"}`} /></button>;
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-switch transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${checked ? "bg-emerald-500" : "bg-muted-foreground/30"}`}><span className={`inline-block size-5 rounded-switch-thumb bg-white shadow-sm transition-transform duration-200 ease-out ${checked ? "translate-x-[18px]" : "translate-x-0.5"}`} /></button>;
 }
 
 function ToggleRow({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
@@ -234,7 +234,7 @@ export default function WhatsAppAdmin(props: Props) {
                   {active && <motion.span layoutId="wa-nav" className="absolute inset-0 rounded-xl bg-muted" transition={reduce ? { duration: 0 } : { type: "spring", duration: 0.35, bounce: 0.15 }} />}
                   <Icon className="relative size-4" />
                   <span className="relative flex-1 text-left font-medium">{item.label}</span>
-                  {!!item.count && <span className={`relative inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${item.tone === "danger" ? "bg-red-500/15 text-red-500" : item.tone === "muted" ? "bg-foreground/[0.07] text-muted-foreground" : "bg-emerald-500/15 text-emerald-500"}`}>{item.count}</span>}
+                  {!!item.count && <span className={`relative inline-flex min-w-5 items-center justify-center rounded-xs px-1.5 text-xs font-semibold tabular-nums ${item.tone === "danger" ? "bg-red-500/15 text-red-500" : item.tone === "muted" ? "bg-foreground/[0.07] text-muted-foreground" : "bg-emerald-500/15 text-emerald-500"}`}>{item.count}</span>}
                 </button>
               </li>;
             })}
@@ -340,11 +340,11 @@ function GroupEditor({ group, clients, busy, onSave }: { group: Props["groups"][
   const dirty = clientId !== (group.clientId ?? "") || aiMode !== group.aiMode || approvalMode !== group.approvalMode || enabled !== group.enabled || purposes.slice().sort().join() !== group.purposes.slice().sort().join();
   return <article className={`rounded-2xl border p-4 transition-colors sm:p-5 ${enabled ? "border-border/70 bg-background/40" : "border-dashed border-border/70 opacity-80"}`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-xs font-semibold text-emerald-500">{initials(group.name)}</span><div className="min-w-0"><p className="truncate text-sm font-semibold">{group.name}</p><p className="truncate text-xs text-muted-foreground">{group.client?.name ?? "Sin cliente asignado"}</p></div></div>
+      <div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-avatar bg-emerald-500/10 text-xs font-semibold text-emerald-500">{initials(group.name)}</span><div className="min-w-0"><p className="truncate text-sm font-semibold">{group.name}</p><p className="truncate text-xs text-muted-foreground">{group.client?.name ?? "Sin cliente asignado"}</p></div></div>
       <div className="flex items-center gap-2 text-xs text-muted-foreground">{enabled ? "Habilitado" : "Deshabilitado"}<Switch checked={enabled} onChange={setEnabled} label={`Habilitar ${group.name}`} /></div>
     </div>
     <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Funciones">
-      {PURPOSES.map((purpose) => { const on = purposes.includes(purpose); return <button key={purpose} type="button" aria-pressed={on} onClick={() => setPurposes((old) => old.includes(purpose) ? old.filter((x) => x !== purpose) : [...old, purpose])} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors duration-150 active:scale-[0.97] ${on ? "bg-emerald-500/12 text-emerald-600 ring-emerald-500/30 dark:text-emerald-400" : "text-muted-foreground ring-border hover:text-foreground"}`}>{on && <Check className="size-3" />}{purposeLabels[purpose]}</button>; })}
+      {PURPOSES.map((purpose) => { const on = purposes.includes(purpose); return <button key={purpose} type="button" aria-pressed={on} onClick={() => setPurposes((old) => old.includes(purpose) ? old.filter((x) => x !== purpose) : [...old, purpose])} className={`inline-flex items-center gap-1 rounded-control-sm px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors duration-150 active:scale-[0.97] ${on ? "bg-emerald-500/12 text-emerald-600 ring-emerald-500/30 dark:text-emerald-400" : "text-muted-foreground ring-border hover:text-foreground"}`}>{on && <Check className="size-3" />}{purposeLabels[purpose]}</button>; })}
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-3">
       <Field label="Cliente"><ClientSelect aria-label="Cliente" clients={clients} value={clientId} onValueChange={setClientId} leadingOptions={[{ value: "", label: "Sin asignar" }]} /></Field>
@@ -361,7 +361,7 @@ function TeamEditor({ person, busy, onSave }: { person: Props["team"][number]; b
   const name = person.name ?? person.email ?? "Usuario";
   return <article className="rounded-2xl border border-border/70 bg-background/40 p-4">
     <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
-      <div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{initials(name)}</span><div className="min-w-0"><p className="truncate text-sm font-semibold">{name}</p><p className="text-xs text-muted-foreground">{person.roleLegacy}</p></div></div>
+      <div className="flex min-w-0 items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-avatar bg-muted text-xs font-semibold text-muted-foreground">{initials(name)}</span><div className="min-w-0"><p className="truncate text-sm font-semibold">{name}</p><p className="text-xs text-muted-foreground">{person.roleLegacy}</p></div></div>
       <Field label="Teléfono"><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="5939…" autoComplete="tel" inputMode="tel" /></Field>
       <div className="flex items-center gap-3 md:pb-2"><span className="text-xs text-muted-foreground">Acepta WhatsApp</span><Switch checked={optedIn} onChange={setOptedIn} label={`${name} aceptó recibir WhatsApp`} /></div>
     </div>

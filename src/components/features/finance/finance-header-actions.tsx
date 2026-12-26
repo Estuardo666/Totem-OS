@@ -78,14 +78,14 @@ export function FinanceHeaderActions({ clientPlans = [] }: FinanceHeaderActionsP
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Badge variant="outline" className="border-emerald-200 text-emerald-700 rounded-full">
+      <Badge variant="outline" className="border-emerald-200 text-emerald-700">
         Tiempo real
       </Badge>
-      <Button variant="outline" size="sm" className="gap-2 rounded-full">
+      <Button variant="outline" size="sm" className="gap-2">
         <Calendar className="h-4 w-4" />
         Actualizado {timeAgo}
       </Button>
-      <Button size="sm" className="gap-2 rounded-full shadow-sm" onClick={handleExportReport}>
+      <Button size="sm" className="gap-2 shadow-sm" onClick={handleExportReport}>
         <Download className="h-4 w-4" />
         <span className="hidden md:inline">Exportar reporte</span>
       </Button>

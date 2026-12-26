@@ -55,7 +55,7 @@ export function MonthlySummaryComparison({ summary }: MonthlySummaryComparisonPr
                     <CardTitle className="text-sm font-medium text-muted-foreground">{metric.label}</CardTitle>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{metric.helper}</p>
                   </div>
-                  <div className={`rounded-full border p-2 ${getToneClasses(metric.tone)}`}>
+                  <div className={`rounded-control-sm border p-2 ${getToneClasses(metric.tone)}`}>
                     <Icon className="h-4 w-4" />
                   </div>
                 </div>

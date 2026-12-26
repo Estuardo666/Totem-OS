@@ -57,7 +57,7 @@ export const OptimizedAvatar = React.memo(function OptimizedAvatar({
 
   return (
     <span
-      className={cn("relative inline-flex shrink-0 overflow-hidden rounded-full", className)}
+      className={cn("relative inline-flex shrink-0 overflow-hidden rounded-avatar", className)}
       style={{ width: pixels, height: pixels }}
     >
       {!loaded && (

@@ -676,7 +676,7 @@ export function TransactionDialog({
                             incomeForm.setValue("amount", Number(0));
                           }
                         }}
-                        className={`rounded-full px-3 py-1 text-sm border transition ${
+                        className={`rounded-control-sm px-3 py-1 text-sm border transition ${
                           incomeAmountMode === opt.key
                             ? "bg-primary/10 border-primary text-primary dark:bg-foreground/10 dark:border-foreground/50 dark:text-foreground"
                             : "border-muted-foreground/20 text-muted-foreground"
@@ -747,7 +747,7 @@ export function TransactionDialog({
                             ].map((option) => (
                               <label
                                 key={option.value}
-                                className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm transition-colors ${
+                                className={`flex items-center gap-2 rounded-control border px-3 py-2 text-sm transition-colors ${
                                   field.value === option.value
                                     ? option.value === "PAID"
                                       ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600"

@@ -231,7 +231,7 @@ export function ContentFactoryWrapper({
               variant="outline"
               size="sm"
               onClick={() => setIsCompactView(!isCompactView)}
-              className="gap-2 rounded-full"
+              className="gap-2"
             >
               <Settings2 className="h-4 w-4" />
               <span className="hidden sm:inline">{isCompactView ? "Vista Compacta" : "Vista Normal"}</span>

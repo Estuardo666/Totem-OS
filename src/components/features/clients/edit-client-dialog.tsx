@@ -206,7 +206,7 @@ export function EditClientDialog({
             superficie y espacio, no por línea */}
         <DialogHeader className="flex-row items-center gap-3 space-y-0">
           <span
-            className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-base font-semibold"
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-avatar text-base font-semibold"
             style={{ backgroundColor: `${form.watch("color") || "#6366f1"}24`, color: form.watch("color") || "#6366f1" }}
             aria-hidden
           >

@@ -983,7 +983,7 @@ export function TransactionList({ transactions }: TransactionListProps) {
                       {transaction.status ? (
                         transaction.status === "PAID" ? (
                           <span
-                            className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-green-500 text-white shadow-sm"
+                            className="inline-flex h-5 w-5 items-center justify-center rounded-avatar bg-green-500 text-white shadow-sm"
                             aria-label="Pagada"
                             title="Pagada"
                           >
@@ -991,7 +991,7 @@ export function TransactionList({ transactions }: TransactionListProps) {
                           </span>
                         ) : transaction.status === "PENDING" ? (
                           <span
-                            className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-yellow-500 text-[8.7px] font-bold text-gray-950 shadow-sm"
+                            className="inline-flex h-5 w-5 items-center justify-center rounded-avatar bg-yellow-500 text-[8.7px] font-bold text-gray-950 shadow-sm"
                             aria-label="Pendiente"
                             title="Pendiente"
                           >

@@ -103,7 +103,7 @@ export function ListSkeleton() {
     <div className="space-y-3">
       {[...Array(6)].map((_, i) => (
         <div key={i} className="flex items-center space-x-4 rounded-md border p-4 bg-muted/30">
-          <Skeleton className="h-10 w-10 rounded-full" />
+          <Skeleton className="h-10 w-10 rounded-avatar" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-4 w-1/3" />
             <Skeleton className="h-3 w-1/4" />

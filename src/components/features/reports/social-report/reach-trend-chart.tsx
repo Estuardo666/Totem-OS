@@ -77,7 +77,7 @@ export function ReachTrendChart({ data, activePlatforms }: ReachTrendChartProps)
             contentStyle={{
               backgroundColor: "hsl(var(--popover))",
               border: "1px solid hsl(var(--border))",
-              borderRadius: "0.5rem",
+              borderRadius: "var(--radius-lg)",
               fontSize: "0.8125rem",
             }}
             labelFormatter={(value: string) =>

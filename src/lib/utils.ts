@@ -1,5 +1,11 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+// Radios propios (tailwind.config.ts): sin esto, "rounded-control rounded-xl"
+// conservaría las dos clases y ganaría la que saliera después en el CSS.
+const twMerge = extendTailwindMerge({
+  extend: { theme: { borderRadius: ["control", "control-sm", "avatar", "switch", "switch-thumb"] } },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

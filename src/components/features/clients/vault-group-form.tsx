@@ -132,7 +132,7 @@ export function VaultGroupForm({
                             {service}
                           </span>
                           {checked ? (
-                            <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+                            <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-avatar bg-primary text-primary-foreground shadow-sm">
                               <Check className="h-3 w-3" />
                             </span>
                           ) : null}

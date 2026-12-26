@@ -7,10 +7,10 @@ import { cn } from "@/lib/utils";
  * Tabs (Radix), Segmented y las navs internas comparten estas clases.
  */
 export const segmentedTrack =
-  "inline-flex items-center gap-0.5 rounded-full bg-primary/[0.07] p-1";
+  "inline-flex items-center gap-0.5 rounded-control bg-primary/[0.07] p-1";
 
 export const segmentedItem =
-  "inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium outline-none transition-[color,background-color,box-shadow] duration-260 ease-soft focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-control-sm px-3.5 text-sm font-medium outline-none transition-[color,background-color,box-shadow] duration-260 ease-soft focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-50";
 
 export const segmentedItemIdle = "text-muted-foreground hover:bg-primary/[0.12] hover:text-foreground";
 

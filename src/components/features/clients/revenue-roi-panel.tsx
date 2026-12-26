@@ -190,7 +190,7 @@ export function RevenueROIPanel({
                   <CardContent className="pt-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-green-100 dark:bg-green-900 text-green-600 dark:text-green-400 font-bold">
+                        <div className="flex items-center justify-center w-8 h-8 rounded-avatar bg-green-100 dark:bg-green-900 text-green-600 dark:text-green-400 font-bold">
                           {index + 1}
                         </div>
                         <div>

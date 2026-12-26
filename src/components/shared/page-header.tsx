@@ -53,7 +53,7 @@ export function PageHeader({
             size="icon"
             onClick={handleBack}
             aria-label="Ir atrás"
-            className="-ml-2 h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+            className="-ml-2 h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>

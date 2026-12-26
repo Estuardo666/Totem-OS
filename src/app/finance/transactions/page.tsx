@@ -39,7 +39,7 @@ export default async function TransactionsPage() {
         actions={
           <>
             <TransactionDialog isAdminOverride={isAdmin}>
-                <Button className="gap-2 rounded-full">
+                <Button className="gap-2">
                   <Plus className="h-4 w-4" />
                   <span className="hidden sm:inline">Crear nueva transacción</span>
                   <span className="sm:hidden">Crear</span>
@@ -48,7 +48,7 @@ export default async function TransactionsPage() {
 
               {isAdmin && (
                 <>
-                  <Button variant="outline" asChild className="gap-2 rounded-full border-2">
+                  <Button variant="outline" asChild className="gap-2 border-2">
                     <Link href="/finance/settlement">
                       <DollarSign className="h-4 w-4" />
                       <span className="hidden sm:inline">Liquidación interna</span>
@@ -56,7 +56,7 @@ export default async function TransactionsPage() {
                     </Link>
                   </Button>
 
-                  <Button variant="outline" asChild className="gap-2 rounded-full border-2">
+                  <Button variant="outline" asChild className="gap-2 border-2">
                     <Link href="/admin/facturacion">
                       <Receipt className="h-4 w-4" />
                       <span className="hidden sm:inline">Facturación Electrónica</span>

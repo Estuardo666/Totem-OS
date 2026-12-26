@@ -63,7 +63,7 @@ function DeliverableList({
                   <p className="truncate text-sm font-semibold">{task.title}</p>
                   <p className="text-xs text-muted-foreground">{task.type} · {formatAccountDate(displayDate ? new Date(displayDate) : null)}</p>
                 </div>
-                <Badge variant="secondary" className="rounded-full text-xs">
+                <Badge variant="secondary" className="text-xs">
                   {task.status}
                 </Badge>
               </div>
@@ -136,7 +136,7 @@ export function ContentAccountsView({
           />
 
           <Select value={selectedMonth} onValueChange={onMonthChange}>
-            <SelectTrigger className="h-11 rounded-full">
+            <SelectTrigger className="h-11">
               <SelectValue placeholder="Selecciona mes" />
             </SelectTrigger>
             <SelectContent>
@@ -193,7 +193,7 @@ export function ContentAccountsView({
                     <span className="text-sm font-medium">Semáforo</span>
                     <Badge
                       variant="secondary"
-                      className={summary.health.status === "GREEN" ? "rounded-full bg-emerald-100 text-emerald-700" : summary.health.status === "YELLOW" ? "rounded-full bg-amber-100 text-amber-700" : "rounded-full bg-rose-100 text-rose-700"}
+                      className={summary.health.status === "GREEN" ? "bg-emerald-100 text-emerald-700" : summary.health.status === "YELLOW" ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"}
                     >
                       {summary.health.status === "GREEN" ? "En ritmo" : summary.health.status === "YELLOW" ? "Con leve rezago" : "Con rezago"}
                     </Badge>

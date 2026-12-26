@@ -294,7 +294,7 @@ export function SignUpForm({ callbackUrl = "/" }: SignUpFormProps) {
         <Button
           type="submit"
           disabled={isLoading}
-          className="macos-button primary-button w-full rounded-full h-11 text-base mt-2"
+          className="macos-button primary-button w-full h-11 text-base mt-2"
         >
           {isSubmitting ? (
             <>
@@ -326,7 +326,7 @@ export function SignUpForm({ callbackUrl = "/" }: SignUpFormProps) {
             type="button"
             disabled={isLoading}
             onClick={handleGoogleSignIn}
-            className="macos-button secondary-button w-full rounded-full h-11 text-base font-medium"
+            className="macos-button secondary-button w-full h-11 text-base font-medium"
           >
             <Chrome className="mr-2 h-5 w-5" />
             Continuar con Google

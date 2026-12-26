@@ -62,7 +62,7 @@ export function VaultGroupCard({
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               {group.services.map((service) => (
-                <Badge key={service} variant="secondary" className="rounded-full px-3 py-1 text-xs">
+                <Badge key={service} variant="secondary" className="px-3 py-1 text-xs">
                   {service}
                 </Badge>
               ))}

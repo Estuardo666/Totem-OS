@@ -104,7 +104,7 @@ export function ColorPicker({ value, onChange, disabled }: ColorPickerProps) {
                 aria-label={`Seleccionar color ${color}`}
                 data-pressable=""
                 className={cn(
-                  "h-8 w-8 shrink-0 snap-start rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50",
+                  "h-8 w-8 shrink-0 snap-start rounded-control-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50",
                   selected && "ring-2 ring-foreground ring-offset-2 ring-offset-popover"
                 )}
                 style={{ backgroundColor: color }}
@@ -135,7 +135,7 @@ function ArrowButton({ label, hidden, onClick, children }: { label: string; hidd
       tabIndex={hidden ? -1 : 0}
       data-pressable=""
       className={cn(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/[0.08] text-foreground hover:bg-primary/[0.18]",
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-control-sm bg-primary/[0.08] text-foreground hover:bg-primary/[0.18]",
         hidden && "pointer-events-none opacity-0"
       )}
     >

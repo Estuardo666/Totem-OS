@@ -21,7 +21,7 @@ const TooltipContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "totem-tooltip totem-glass z-[60] overflow-hidden rounded-xl px-3 py-1.5 text-xs font-medium text-popover-foreground",
+        "totem-tooltip totem-glass z-[60] overflow-hidden rounded-control-sm px-3 py-1.5 text-xs font-medium text-popover-foreground",
         className
       )}
       {...props}

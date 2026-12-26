@@ -658,7 +658,7 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
                 <Button
                   type="submit"
                   disabled={isPending || !canEdit}
-                  className="h-10 w-full rounded-full sm:h-11"
+                  className="h-10 w-full sm:h-11"
                 >
                   {isPending ? (
                     <>
