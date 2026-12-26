@@ -224,6 +224,21 @@ test("cliente ajeno se deniega; detalle propio no retorna credenciales ni secret
   assert.deepEqual(h.writes, []);
 });
 
+test("la lista ligera de clientes no lee secretos y oculta tarifa y deuda a quien no es ADMIN", async () => {
+  for (const [role, expected] of [["ADMIN", { monthlyRate: 999, status: "DEBT" }], ["EDITOR", { monthlyRate: 0, status: "ACTIVE" }]]) {
+    const h = harness(role); h.clients[0].status = "DEBT";
+    const result = await h.load("src/actions/client-actions.ts").getClientOptions();
+    assert.equal(result.success, true);
+    assert.deepEqual({ monthlyRate: result.data[0].monthlyRate, status: result.data[0].status }, expected);
+    const { select } = h.queries.filter(([model]) => model === "client").at(-1)[1];
+    for (const field of ["vault", "pageAccessToken", "credentials", "tasks", "shareToken"]) assert.equal(field in select, false, field);
+    assert.deepEqual(h.writes, []);
+  }
+  const anonymous = harness(null);
+  assert.equal((await anonymous.load("src/actions/client-actions.ts").getClientOptions()).success, false);
+  assert.deepEqual(anonymous.queries, []);
+});
+
 test("enlaces compartidos requieren token ligado al cliente; conocer el id no autoriza", async () => {
   const h = harness(null); const guard = h.load("src/lib/server-access.ts");
   h.clients[0].shareToken = shareToken;

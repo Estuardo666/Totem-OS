@@ -16,7 +16,7 @@ test("transaction modal renders one fully opaque form during tab switches and re
   const mock = `export const useRouter=()=>({refresh(){}});
     export const useSession=()=>({data:{user:{id:'test-admin',role:'ADMIN'}}});
     export const useToast=()=>({toast(){}});
-    export const getClients=async()=>({success:true,data:[]});
+    export const getClientOptions=async()=>({success:true,data:[]});
     export const getUsers=async()=>({success:true,data:[{id:'test-user',name:'Test user',image:null}]});
     export const createExpense=async()=>({success:true});
     export const createTransaction=async()=>({success:true});`;

@@ -3,13 +3,7 @@
 import { useState, useTransition, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ClientSelect } from "@/components/shared/client-select";
 import { Badge } from "@/components/ui/badge";
 import { Facebook, Instagram, CheckCircle2, Loader2 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
@@ -192,27 +186,15 @@ export function DetectedPagesList({ metaAccount }: DetectedPagesListProps) {
                     )}
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                    <Select
+                    <ClientSelect
+                      aria-label={`Cliente de ${page.name}`}
+                      clients={clients}
                       value={selectedClientId}
-                      onValueChange={(value) => {
-                        setSelectedClients((prev) => ({
-                          ...prev,
-                          [page.id]: value,
-                        }));
-                      }}
+                      onValueChange={(value) => setSelectedClients((prev) => ({ ...prev, [page.id]: value }))}
+                      loading={isPending}
                       disabled={isPending}
-                    >
-                      <SelectTrigger className="w-full sm:w-[200px]">
-                        <SelectValue placeholder="Seleccionar cliente" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {clients.map((client) => (
-                          <SelectItem key={client.id} value={client.id}>
-                            {client.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      className="w-full sm:w-[220px]"
+                    />
                     <Button
                       onClick={() =>
                         handleLinkPage(page.id, page.instagramAccount?.id, isLinked)

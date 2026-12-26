@@ -1,6 +1,6 @@
 import { format, isAfter, isSameMonth, endOfMonth, startOfMonth } from "date-fns";
 import type { ContentTaskWithClient } from "@/actions/content-actions";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 
 export type ContentMonthlyStrategyRecord = {
   id: string;
@@ -58,7 +58,7 @@ type DeliverableBucket = {
 };
 
 export type ContentAccountSummary = {
-  client: Client;
+  client: ClientOption;
   selectedMonth: string;
   monthLabel: string;
   deliverables: DeliverableBucket;
@@ -165,7 +165,7 @@ export function buildContentAccountSummary({
   selectedMonth,
   strategyRecord,
 }: {
-  client: Client;
+  client: ClientOption;
   tasks: ContentTaskWithClient[];
   shootings: ContentFactoryShoot[];
   selectedMonth: string;

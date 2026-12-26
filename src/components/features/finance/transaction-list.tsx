@@ -30,6 +30,8 @@ import { EditHonorarioDialog } from "./edit-honorario-dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { ClientSelect } from "@/components/shared/client-select";
 import { formatCurrency } from "@/lib/currency-format";
 import { calendarPeriod, periodKey, toCalendarDate } from "@/lib/finance-periods";
 
@@ -238,7 +240,8 @@ export function TransactionList({ transactions }: TransactionListProps) {
   // Extraer valores únicos para los filtros
   const filterOptions = useMemo(() => {
     const usuarios = new Set<string>();
-    const clientes = new Set<string>();
+    // El filtro va por nombre: la foto sale de cualquier movimiento de ese cliente.
+    const clientes = new Map<string, string | null>();
     const meses = new Set<string>();
 
     transactions.forEach((t) => {
@@ -246,7 +249,7 @@ export function TransactionList({ transactions }: TransactionListProps) {
         usuarios.add(t.assignedToName);
       }
       if (t.clientName) {
-        clientes.add(t.clientName);
+        clientes.set(t.clientName, clientes.get(t.clientName) ?? t.clientLogo ?? null);
       }
       const mes = toMonthKey(t.date);
       meses.add(mes);
@@ -254,7 +257,7 @@ export function TransactionList({ transactions }: TransactionListProps) {
 
     return {
       usuarios: Array.from(usuarios).sort(),
-      clientes: Array.from(clientes).sort(),
+      clientes: Array.from(clientes, ([name, logo]) => ({ id: name, name, logo })),
       meses: Array.from(meses).sort().reverse(), // Ordenar descendente (meses más recientes primero)
     };
   }, [transactions]);
@@ -728,19 +731,14 @@ export function TransactionList({ transactions }: TransactionListProps) {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={clienteFilter} onValueChange={setClienteFilter}>
-              <SelectTrigger className="w-[160px]">
-                <SelectValue placeholder="Filtrar por cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los clientes</SelectItem>
-                {filterOptions.clientes.map((cliente) => (
-                  <SelectItem key={cliente} value={cliente}>
-                    {cliente}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ClientSelect
+              aria-label="Filtrar por cliente"
+              clients={filterOptions.clientes}
+              value={clienteFilter}
+              onValueChange={setClienteFilter}
+              leadingOptions={[{ value: "all", label: "Todos los clientes" }]}
+              className="w-[180px]"
+            />
             <Select value={mesFilter} onValueChange={setMesFilter}>
               <SelectTrigger className="w-[160px]">
                 <SelectValue placeholder="Filtrar por mes" />
@@ -918,17 +916,7 @@ export function TransactionList({ transactions }: TransactionListProps) {
                           return (
                             <div className="space-y-1">
                               <div className="flex items-center gap-3">
-                                <Avatar className="h-8 w-8">
-                                  <AvatarImage src={(transaction as any).clientLogo ?? undefined} alt={transaction.clientName} />
-                                  <AvatarFallback className="text-xs">
-                                    {transaction.clientName
-                                      .split(" ")
-                                      .map((n) => n[0])
-                                      .join("")
-                                      .toUpperCase()
-                                      .slice(0, 2) || "?"}
-                                  </AvatarFallback>
-                                </Avatar>
+                                <ClientAvatar name={transaction.clientName} logo={transaction.clientLogo} size="md" />
                                 <span className="hidden md:inline">{transaction.clientName}</span>
                               </div>
                               {/* Si es un reembolso compartido, mostrar info del usuario */}

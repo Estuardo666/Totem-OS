@@ -10,6 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { ClientSearchInput, NoClientMatches } from "@/components/shared/client-search-input";
+import { matchesSearch } from "@/lib/client-search";
 import { toast } from "sonner";
 import { Upload, Trash2, Save, Cloud, HardDrive, Shield, Mail, TestTube, Server, Users, ExternalLink, Loader2 } from "lucide-react";
 import Link from "next/link";
@@ -74,6 +77,10 @@ export default function ConfiguracionFacturacionPage() {
   const [p12Password, setP12Password] = useState("");
   const [clientes, setClientes] = useState<Awaited<ReturnType<typeof getClientesConDatosFiscales>>>([]);
   const [loadingClientes, setLoadingClientes] = useState(true);
+  const [busquedaCliente, setBusquedaCliente] = useState("");
+  const clientesVisibles = clientes.filter((c) =>
+    matchesSearch(`${c.name} ${c.razonSocial ?? ""} ${c.numeroIdentificacion ?? ""}`, busquedaCliente)
+  );
   const [editingClient, setEditingClient] = useState<typeof clientes[0] | null>(null);
   const [editForm, setEditForm] = useState({
     tipoIdentificacion: "",
@@ -533,7 +540,9 @@ export default function ConfiguracionFacturacionPage() {
             <p className="text-center text-muted-foreground p-8">No hay clientes registrados</p>
           ) : (
             <div className="space-y-2">
-              {clientes.map((c) => {
+              <ClientSearchInput value={busquedaCliente} onChange={setBusquedaCliente} className="mb-2" />
+              {clientesVisibles.length === 0 && <NoClientMatches query={busquedaCliente} />}
+              {clientesVisibles.map((c) => {
                 const tieneDatos = c.tipoIdentificacion && (c.tipoIdentificacion === "CONSUMIDOR_FINAL" || c.numeroIdentificacion) && c.razonSocial;
                 return (
                   <div
@@ -541,9 +550,7 @@ export default function ConfiguracionFacturacionPage() {
                     className="flex items-center justify-between p-3 border rounded-lg hover:bg-primary/[0.1] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
-                        {c.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
-                      </div>
+                      <ClientAvatar name={c.name} logo={c.logo} color={c.color} size={36} />
                       <div className="min-w-0">
                         <p className="font-medium truncate">{c.name}</p>
                         <p className="text-xs text-muted-foreground truncate">

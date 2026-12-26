@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ContentCardContextMenu } from "./content-card-context-menu";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 
 function getUserInitials(name: string | null | undefined) {
   if (!name) return "?";
@@ -172,8 +173,9 @@ export function TaskCard({ task, index, onCardClick, onOptimisticStatusChange, i
                       <h4 className="font-semibold text-sm leading-snug line-clamp-2">
                         {task.title}
                       </h4>
-                      <div className="text-xs md:text-xs text-muted-foreground truncate">
-                        {task.client.name}
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <ClientAvatar {...task.client} size={16} />
+                        <span className="truncate">{task.client.name}</span>
                       </div>
                     </div>
                     <CheckCircle2 className="h-3 w-3 md:h-4 md:w-4 text-emerald-500 flex-shrink-0 ml-2" />
@@ -189,7 +191,7 @@ export function TaskCard({ task, index, onCardClick, onOptimisticStatusChange, i
                     {/* Cliente */}
                     <div className="flex items-center gap-1 flex-wrap mt-1">
                       <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
-                        <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: task.client.color || "hsl(var(--muted-foreground))" }} aria-hidden />
+                        <ClientAvatar {...task.client} size={16} />
                         <span className="truncate">{task.client.name}</span>
                       </span>
                       {(task.status === "REVIEW_CLIENT" || task.status === "APPROVED" || task.status === "CLIENT_APPROVED") && (

@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { ClientSelect } from "@/components/shared/client-select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -29,7 +30,7 @@ import { currentPeriod, periodKey } from "@/lib/finance-periods";
 
 interface ExpensesFiltersProps {
   users: Array<{ id: string; name: string }>;
-  clients: Array<{ id: string; name: string }>;
+  clients: Array<{ id: string; name: string; logo?: string | null }>;
   expenses: Array<{
     id: string;
     assignedToId?: string;
@@ -217,19 +218,13 @@ export function ExpensesFilters({
 
           <div className="space-y-2">
             <Label>Cliente</Label>
-            <Select value={selectedClientId} onValueChange={setSelectedClientId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Todos los clientes" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los clientes</SelectItem>
-                {clients.map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ClientSelect
+              aria-label="Filtrar por cliente"
+              clients={clients}
+              value={selectedClientId}
+              onValueChange={setSelectedClientId}
+              leadingOptions={[{ value: "all", label: "Todos los clientes" }]}
+            />
           </div>
 
           <div className="space-y-2">

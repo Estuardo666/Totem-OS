@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import {
   type SortConfig,
   nextSortDirection,
@@ -44,11 +45,13 @@ interface ExpensesClientTableProps {
     amount: number;
   }>;
   expenses: ExpenseItem[];
+  /** Para la foto junto al nombre del cliente. */
+  clients?: Array<{ name: string; logo?: string | null }>;
 }
 
 type SortKey = "clientName" | "amount" | "count" | "avg" | "pct";
 
-export function ExpensesClientTable({ data, expenses }: ExpensesClientTableProps) {
+export function ExpensesClientTable({ data, expenses, clients = [] }: ExpensesClientTableProps) {
   const [sortConfig, setSortConfig] = useState<SortConfig>({ key: null, direction: null });
   const [expandedClientId, setExpandedClientId] = useState<string | null>(null);
 
@@ -181,7 +184,17 @@ export function ExpensesClientTable({ data, expenses }: ExpensesClientTableProps
                       <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     )}
                   </TableCell>
-                  <TableCell className="font-medium">{row.clientName}</TableCell>
+                  <TableCell className="font-medium">
+                    {row.clientName === "Sin cliente" ? row.clientName : (
+                      <span className="flex items-center gap-2">
+                        <ClientAvatar
+                          name={row.clientName}
+                          logo={clients.find((client) => client.name === row.clientName)?.logo}
+                        />
+                        {row.clientName}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right font-semibold text-red-600">
                     -{formatCurrency(row.amount)}
                   </TableCell>

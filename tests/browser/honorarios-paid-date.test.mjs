@@ -14,7 +14,7 @@ test("a fee for a past month asks for its payment date and sends it, online and 
   const mock = `export const useRouter=()=>({refresh(){}});
     export const useSession=()=>({data:{user:{id:'cuser00001',role:'ADMIN'}}});
     export const useToast=()=>({toast(){}});
-    export const getClients=async()=>({success:true,data:[]});
+    export const getClientOptions=async()=>({success:true,data:[]});
     export const getUsers=async()=>({success:true,data:[{id:'cuser00001',name:'Ana Rojas',image:null},{id:'cuser00002',name:'Luis Mora',image:null}]});
     export const createExpense=async()=>({success:true});
     export const createTransaction=async(input)=>{ (window.__created??=[]).push(input); return {success:true}; };`;

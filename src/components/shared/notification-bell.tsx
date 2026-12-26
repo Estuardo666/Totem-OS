@@ -11,7 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { useToast } from "@/components/ui/use-toast";
 import {
   getUnreadNotifications,
@@ -204,26 +204,16 @@ export function NotificationBell({ align = "start", side = "right" }: Notificati
 
             // Encontrar la notificación más reciente para obtener el avatar
             const latestNotification = result.data[0];
-            if (latestNotification?.createdByUser || latestNotification?.clientLogo) {
-              // Mostrar toast con avatar (prioridad: logo cliente → avatar usuario)
-              const avatarSrc = latestNotification.clientLogo || latestNotification.createdByUser?.image || undefined;
-              const avatarAlt = latestNotification.clientName || latestNotification.createdByUser?.name || "Usuario";
-              const avatarFallback = latestNotification.clientName 
-                ? latestNotification.clientName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
-                : latestNotification.createdByUser?.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) || "?";
-              
+            if (latestNotification?.createdByUser || latestNotification?.clientName) {
+              // Si trata de un cliente, su foto o sus iniciales; si no, quien la creó.
               toast({
                 title: (
                   <div className="flex items-center gap-3">
-                    <Avatar className="h-8 w-8 shrink-0">
-                      <AvatarImage
-                        src={avatarSrc}
-                        alt={avatarAlt}
-                      />
-                      <AvatarFallback>
-                        {avatarFallback}
-                      </AvatarFallback>
-                    </Avatar>
+                    <ClientAvatar
+                  name={latestNotification.clientName || latestNotification.createdByUser?.name || ""}
+                  logo={latestNotification.clientName ? latestNotification.clientLogo : latestNotification.clientLogo || latestNotification.createdByUser?.image}
+                      size="md"
+                    />
                     <div className="flex flex-col">
                       <span className="text-sm font-medium">{data.message}</span>
                     </div>
@@ -368,19 +358,12 @@ export function NotificationBell({ align = "start", side = "right" }: Notificati
                       )}
                     >
                       <div className="flex items-start gap-3">
-                        {/* Avatar: prioridad logo cliente → avatar usuario */}
-                        {(notification.clientLogo || notification.createdByUser) && (
-                          <Avatar className="h-8 w-8 shrink-0">
-                            <AvatarImage
-                              src={notification.clientLogo || notification.createdByUser?.image || undefined}
-                              alt={notification.clientName || notification.createdByUser?.name || "Usuario"}
-                            />
-                            <AvatarFallback>
-                              {notification.clientName
-                                ? notification.clientName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
-                                : notification.createdByUser?.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) || "?"}
-                            </AvatarFallback>
-                          </Avatar>
+                        {(notification.clientName || notification.createdByUser) && (
+                          <ClientAvatar
+                  name={notification.clientName || notification.createdByUser?.name || ""}
+                  logo={notification.clientName ? notification.clientLogo : notification.clientLogo || notification.createdByUser?.image}
+                            size="md"
+                          />
                         )}
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-foreground">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { cn } from "@/lib/utils";
@@ -68,31 +68,13 @@ export function NotificationsList({ notifications }: NotificationsListProps) {
           )}
         >
           <div className="flex items-start gap-3">
-            {/* Avatar: Prioridad logo del cliente, fallback a usuario creador */}
-            {(notification.clientLogo || notification.createdByUser) && (
-              <Avatar className="h-10 w-10 shrink-0">
-                <AvatarImage
-                  src={notification.clientLogo || notification.createdByUser?.image || undefined}
-                  alt={notification.clientName || notification.createdByUser?.name || "Notificación"}
+            {/* Si trata de un cliente, su foto o sus iniciales; si no, quien la creó. */}
+            {(notification.clientName || notification.createdByUser) && (
+              <ClientAvatar
+                  name={notification.clientName || notification.createdByUser?.name || ""}
+                  logo={notification.clientName ? notification.clientLogo : notification.clientLogo || notification.createdByUser?.image}
+                  size="lg"
                 />
-                <AvatarFallback>
-                  {notification.clientName
-                    ? notification.clientName
-                        .split(" ")
-                        .map((n) => n[0])
-                        .join("")
-                        .toUpperCase()
-                        .slice(0, 2)
-                    : notification.createdByUser
-                    ? notification.createdByUser.name
-                        .split(" ")
-                        .map((n) => n[0])
-                        .join("")
-                        .toUpperCase()
-                        .slice(0, 2)
-                    : "N"}
-                </AvatarFallback>
-              </Avatar>
             )}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-foreground">

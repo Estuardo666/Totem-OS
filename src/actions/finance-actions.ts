@@ -429,25 +429,21 @@ export async function getInvoiceById(invoiceId: string): Promise<ApiResponse<Dat
 
 export async function createExpense(input: unknown): Promise<ApiResponse<DataOf<typeof createExpenseInDb>>> {
   try {
-    await requireActor("finance.personal.read");
-    const session = await auth();
-    if (!session?.user) {
-      return { success: false, error: "No autorizado" };
-    }
+    const actor = await requireActor("finance.personal.read");
 
     const validatedData = createExpenseSchema.parse(input);
-    if (resolveRoleCode(session.user) !== "ADMIN") {
+    if (actor.role !== "ADMIN") {
       if (validatedData.clientId) await requireClientAccess(validatedData.clientId);
       validatedData.reimbursed = false;
       validatedData.payrollId = undefined;
-      validatedData.paidByUserId = session.user.id;
-      validatedData.paidByUserIds = [session.user.id];
+      validatedData.paidByUserId = actor.userId;
+      validatedData.paidByUserIds = [actor.userId];
       validatedData.allocations = undefined;
     }
     const expense = await createExpenseInDb({
       ...validatedData,
-      createdByUserId: session.user.id,
-      isEditor: resolveRoleCode(session.user) === "EDITOR",
+      createdByUserId: actor.userId,
+      isEditor: actor.role === "EDITOR",
     });
     revalidateFinanceViews();
     return { success: true, data: expense };
@@ -550,23 +546,19 @@ export async function getExpenseById(expenseId: string): Promise<ApiResponse<Dat
 
 export async function createTransaction(input: unknown): Promise<ApiResponse<DataOf<typeof createTransactionInDb>>> {
   try {
-    await requireActor("finance.personal.read");
-    const session = await auth();
-    if (!session?.user) {
-      return { success: false, error: "No autorizado" };
-    }
+    const actor = await requireActor("finance.personal.read");
 
     const validatedData = createTransactionSchema.parse(input);
-    if (resolveRoleCode(session.user) !== "ADMIN") {
+    if (actor.role !== "ADMIN") {
       if (validatedData.type !== "EXPENSE") return { success: false, error: "Solo puedes registrar gastos propios" };
       for (const clientId of [validatedData.clientId, validatedData.relatedClientId]) {
         if (clientId) await requireClientAccess(clientId);
       }
       validatedData.status = "PENDING";
-      validatedData.assignedToId = session.user.id;
+      validatedData.assignedToId = actor.userId;
       validatedData.userId = undefined;
     }
-    const transaction = await createTransactionInDb(validatedData, session.user.id, resolveRoleCode(session.user) ?? "USER");
+    const transaction = await createTransactionInDb(validatedData, actor.userId, actor.role);
     // Un fallo del servicio es un fallo de la acción: envuelto como éxito, la
     // cola offline daba por guardado un movimiento que nunca se registró.
     if (!transaction.success) return { success: false, error: transaction.error };

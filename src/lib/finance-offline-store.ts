@@ -147,8 +147,14 @@ export function cacheFinanceClients(clients: OfflineClientOption[]) {
     name: client.name,
     logo: client.logo ?? null,
     monthlyRate: client.monthlyRate ?? 0,
+    status: client.status,
   }));
   writeJson(CLIENTS_KEY, minimalClients);
+}
+
+/** Clientes que se ofrecen al registrar un movimiento nuevo: solo los activos. */
+export function activeFinanceClients<T extends OfflineClientOption>(clients: T[]): T[] {
+  return clients.filter((client) => client.status === undefined || client.status === "ACTIVE");
 }
 
 export function getCachedFinanceClients() {

@@ -16,7 +16,8 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { ClientSearchInput, NoClientMatches } from "@/components/shared/client-search-input";
 import {
   Table,
   TableBody,
@@ -37,6 +38,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/currency-format";
+import { matchesSearch } from "@/lib/client-search";
 
 type Receivable = ReceivablesTableProps["transactions"][number];
 
@@ -67,6 +69,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
   const [payingItem, setPayingItem] = useState<Receivable | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payDate, setPayDate] = useState("");
+  const [query, setQuery] = useState("");
 
   const openPaymentDialog = (item: Receivable) => {
     setPayingItem(item);
@@ -194,8 +197,13 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
     );
   }
 
+  const visible = safeTransactions.filter((transaction) => matchesSearch(transaction.clientName, query));
+
   return (
-    <div className="rounded-md border">
+    <div className="space-y-3">
+      <ClientSearchInput value={query} onChange={setQuery} />
+      {visible.length === 0 ? <NoClientMatches query={query} /> : null}
+      <div className={visible.length === 0 ? "hidden" : "rounded-md border"}>
       <Table>
         <TableHeader>
           <TableRow>
@@ -208,7 +216,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {safeTransactions.map((transaction) => {
+          {visible.map((transaction) => {
             const isProcessing = processingId === transaction.id;
             const daysOverdue = transaction.daysOverdue;
             const isVeryOverdue = daysOverdue > 15;
@@ -229,21 +237,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
               <TableRow key={transaction.id}>
                 <TableCell className="font-medium">
                   <div className="flex items-center gap-3">
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={transaction.clientLogo || undefined} alt={transaction.clientName || "Cliente"} />
-                      <AvatarFallback className="text-xs">
-                        {(() => {
-                          const initials = (transaction.clientName || "")
-                            .split(" ")
-                            .filter((n) => n.length > 0)
-                            .map((n) => n[0])
-                            .join("")
-                            .toUpperCase()
-                            .slice(0, 2);
-                          return initials || "?";
-                        })()}
-                      </AvatarFallback>
-                    </Avatar>
+                    <ClientAvatar name={transaction.clientName ?? ""} logo={transaction.clientLogo} size="md" />
                     <span>{transaction.clientName || "-"}</span>
                   </div>
                 </TableCell>
@@ -318,6 +312,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
           })}
         </TableBody>
       </Table>
+      </div>
 
       <Dialog open={payingItem !== null} onOpenChange={(open) => !open && setPayingItem(null)}>
         <DialogContent className="sm:max-w-md">

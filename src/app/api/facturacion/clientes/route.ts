@@ -17,6 +17,8 @@ export async function GET() {
       select: {
         id: true,
         name: true,
+        logo: true,
+        color: true,
         email: true,
         numeroIdentificacion: true,
         razonSocial: true,

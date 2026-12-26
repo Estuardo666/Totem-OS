@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { ClientSearchInput, NoClientMatches } from "@/components/shared/client-search-input";
+import { ClientSelect } from "@/components/shared/client-select";
+import { matchesSearch } from "@/lib/client-search";
 import {
   Activity,
   Bot,
@@ -39,7 +43,7 @@ type Props = {
   config: { paused: boolean; clientsEnabled: boolean; ownerPhone: string | null; approvalReminderHours: number; maxApprovalReminders: number; skipWeekends: boolean; teamDailyHour: string; amountsInGroups: boolean; queue?: { pending?: number; draft?: number; failed?: number }; openPrompts?: number };
   health: { configured: boolean; online: boolean | null; connected: boolean; pairingOnly: boolean; qrAvailable: boolean; details: string | null };
   groups: Array<{ id: string; jid: string; name: string; clientId: string | null; purposes: string[]; aiMode: string; approvalMode: string; enabled: boolean; client: { id: string; name: string } | null }>;
-  clients: Array<{ id: string; name: string; whatsappPhone: string | null; paymentReminderTarget: string; approvalReminderHours: number | null }>;
+  clients: Array<{ id: string; name: string; logo: string | null; color: string | null; whatsappPhone: string | null; paymentReminderTarget: string; approvalReminderHours: number | null }>;
   team: Array<{ id: string; name: string | null; email: string | null; roleLegacy: string; phone: string | null; whatsappOptIn: boolean; activeSchedule: unknown }>;
   prompts: Array<{ id: string; type: string; payload: unknown; options: unknown; expiresAt: Date; createdAt: Date }>;
   drafts: Array<{ id: string; to: string; body: string; kind: string; createdAt: Date }>;
@@ -134,6 +138,7 @@ export default function WhatsAppAdmin(props: Props) {
   const [qrRefresh, setQrRefresh] = useState(0);
   const [qrError, setQrError] = useState(false);
   const [historyKind, setHistoryKind] = useState("ALL");
+  const [clientQuery, setClientQuery] = useState("");
   const [historyStatus, setHistoryStatus] = useState("ALL");
   const [activeTab, setActiveTab] = useState<Section>("inbox");
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(""), 4000); return () => clearTimeout(t); }, [notice]);
@@ -283,7 +288,10 @@ export default function WhatsAppAdmin(props: Props) {
             </Panel>}
 
             {activeTab === "clients" && <Panel title="Clientes y cobros" description="Los mensajes a clientes quedan sujetos al interruptor global y al grupo habilitado.">
-              <div className="divide-y divide-border/60">{props.clients.map((client) => <ClientEditor key={client.id} client={client} reminderHours={client.approvalReminderHours ?? 48} busy={busy} onSave={(value) => run(() => updateWhatsAppClientAction({ id: client.id, ...value }))} />)}</div>
+              <ClientSearchInput value={clientQuery} onChange={setClientQuery} className="mb-4" />
+              {!props.clients.some((client) => matchesSearch(client.name, clientQuery)) && <NoClientMatches query={clientQuery} />}
+              {/* Los que no coinciden se ocultan sin desmontarse: no se pierde lo que se estaba editando. */}
+              <div className="divide-y divide-border/60">{props.clients.map((client) => <ClientEditor key={client.id} client={client} hidden={!matchesSearch(client.name, clientQuery)} reminderHours={client.approvalReminderHours ?? 48} busy={busy} onSave={(value) => run(() => updateWhatsAppClientAction({ id: client.id, ...value }))} />)}</div>
             </Panel>}
 
             {activeTab === "history" && <>
@@ -339,7 +347,7 @@ function GroupEditor({ group, clients, busy, onSave }: { group: Props["groups"][
       {PURPOSES.map((purpose) => { const on = purposes.includes(purpose); return <button key={purpose} type="button" aria-pressed={on} onClick={() => setPurposes((old) => old.includes(purpose) ? old.filter((x) => x !== purpose) : [...old, purpose])} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors duration-150 active:scale-[0.97] ${on ? "bg-emerald-500/12 text-emerald-600 ring-emerald-500/30 dark:text-emerald-400" : "text-muted-foreground ring-border hover:text-foreground"}`}>{on && <Check className="size-3" />}{purposeLabels[purpose]}</button>; })}
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-3">
-      <Field label="Cliente"><Select label="Cliente" value={clientId} onChange={setClientId}><option value="">Sin asignar</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+      <Field label="Cliente"><ClientSelect aria-label="Cliente" clients={clients} value={clientId} onValueChange={setClientId} leadingOptions={[{ value: "", label: "Sin asignar" }]} /></Field>
       <Field label="Respuestas IA"><Select label="Respuestas IA" value={aiMode} onChange={setAiMode}><option value="OFF">{modeLabels.OFF}</option><option value="DRAFT">{modeLabels.DRAFT}</option><option value="AUTO" disabled>Automático (requiere aprobación)</option></Select></Field>
       <Field label="Aprobaciones"><Select label="Aprobaciones" value={approvalMode} onChange={setApprovalMode}><option value="OFF">{modeLabels.OFF}</option><option value="DRAFT">{modeLabels.DRAFT}</option><option value="AUTO" disabled>Automático (requiere aprobación)</option></Select></Field>
     </div>
@@ -365,11 +373,11 @@ function TeamEditor({ person, busy, onSave }: { person: Props["team"][number]; b
   </article>;
 }
 
-function ClientEditor({ client, reminderHours, busy, onSave }: { client: Props["clients"][number]; reminderHours: number; busy: boolean; onSave: (value: { phone: string; target: string; reminderHours: number }) => void }) {
+function ClientEditor({ client, hidden, reminderHours, busy, onSave }: { client: Props["clients"][number]; hidden: boolean; reminderHours: number; busy: boolean; onSave: (value: { phone: string; target: string; reminderHours: number }) => void }) {
   const [phone, setPhone] = useState(client.whatsappPhone ?? ""); const [target, setTarget] = useState(client.paymentReminderTarget); const [hours, setHours] = useState(String(reminderHours));
   const dirty = phone !== (client.whatsappPhone ?? "") || target !== client.paymentReminderTarget || hours !== String(reminderHours);
-  return <div className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_180px_150px_120px_auto] md:items-end">
-    <div className="flex min-w-0 items-center gap-3 md:pb-2"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-xs font-semibold text-muted-foreground">{initials(client.name)}</span><p className="truncate text-sm font-medium">{client.name}</p></div>
+  return <div className={`${hidden ? "hidden" : "grid"} gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_9rem_8rem_5.5rem_auto] md:items-end`}>
+    <div className="flex min-w-0 items-center gap-3 md:pb-2"><ClientAvatar name={client.name} logo={client.logo} color={client.color} size={36} /><p className="truncate text-sm font-medium">{client.name}</p></div>
     <Field label="Teléfono WhatsApp"><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="5939…" inputMode="tel" /></Field>
     <Field label="Destino de cobros"><Select label="Destino de cobros" value={target} onChange={setTarget}><option value="GROUP">Grupo</option><option value="PERSONAL">Personal</option></Select></Field>
     <Field label="Recordar (h)"><Input type="number" min={1} max={168} value={hours} onChange={(e) => setHours(e.target.value)} inputMode="numeric" /></Field>

@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import React, { useMemo, useState, useEffect } from "react";
 import { useForm, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
@@ -9,12 +8,13 @@ import { z } from "zod";
 import type { CreateExpenseInput as FinanceCreateExpenseInput } from "@/schemas/finance";
 import { createExpense } from "@/actions/finance-actions";
 import { getUsers } from "@/actions/user.actions";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions } from "@/actions/client-actions";
 import type {
   OfflineClientOption,
   OfflineUserOption,
 } from "@/lib/finance-offline-types";
 import {
+  activeFinanceClients,
   buildFinanceOfflineQueueId,
   cacheFinanceClients,
   cacheFinanceUsers,
@@ -68,11 +68,11 @@ function CreateExpenseDialogComponent({
   open,
   onOpenChange,
 }: CreateExpenseDialogProps) {
-  const router = useRouter();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [users, setUsers] = useState<OfflineUserOption[]>([]);
   const [clients, setClients] = useState<OfflineClientOption[]>([]);
+  const activeClients = useMemo(() => activeFinanceClients(clients), [clients]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [loadingClients, setLoadingClients] = useState(false);
 
@@ -107,10 +107,20 @@ function CreateExpenseDialogComponent({
     setLoadingUsers(true);
     setLoadingClients(true);
 
-    Promise.all([getUsers(), getClients()])
-      .then(([usersResult, clientsResult]) => {
-        if (usersResult.success && usersResult.data) {
-          const nextUsers = usersResult.data.map((user) => ({
+    // Cada lista aparece en cuanto llega, sin esperar a la otra.
+    getClientOptions()
+      .then((result) => {
+        if (result.success && result.data) {
+          setClients(result.data);
+          cacheFinanceClients(result.data);
+        }
+      })
+      .finally(() => setLoadingClients(false));
+
+    getUsers()
+      .then((result) => {
+        if (result.success && result.data) {
+          const nextUsers = result.data.map((user) => ({
             id: user.id,
             name: user.name,
             image: "image" in user ? user.image ?? null : null,
@@ -118,21 +128,8 @@ function CreateExpenseDialogComponent({
           setUsers(nextUsers);
           cacheFinanceUsers(nextUsers);
         }
-        if (clientsResult.success && clientsResult.data) {
-          const nextClients = clientsResult.data.map((client) => ({
-            id: client.id,
-            name: client.name,
-            logo: client.logo ?? null,
-            monthlyRate: client.monthlyRate ?? 0,
-          }));
-          setClients(nextClients);
-          cacheFinanceClients(nextClients);
-        }
       })
-      .finally(() => {
-        setLoadingUsers(false);
-        setLoadingClients(false);
-      });
+      .finally(() => setLoadingUsers(false));
   }, []); // Solo se ejecuta al montar el componente
 
   // Handler para auto-detectar categoría cuando se sale del campo de descripción
@@ -205,7 +202,7 @@ function CreateExpenseDialogComponent({
           title: "Gasto registrado",
           description: "El gasto se ha registrado correctamente.",
         });
-        router.refresh();
+        // La respuesta de la acción ya trae la página actualizada (revalidatePath).
         onOpenChange(false);
       } else {
         toast({
@@ -243,7 +240,7 @@ function CreateExpenseDialogComponent({
             <ExpenseFormFields
               control={form.control as unknown as Control<ExpenseFieldValues>}
               users={users}
-              clients={clients}
+              clients={activeClients}
               disabled={isSubmitting}
               loadingUsers={loadingUsers}
               loadingClients={loadingClients}

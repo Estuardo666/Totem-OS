@@ -287,13 +287,6 @@ export type UserWithTaskCount = User & {
 export async function getUsers(): Promise<ApiResponse<UserWithTaskCount[]>> {
   try {
     const actor = await requireActor();
-    // 0. Verificar autenticación
-    const { auth } = await import("@/auth");
-    const session = await auth();
-    if (!session?.user) {
-      return { success: false, error: "No autenticado" };
-    }
-
     const users = await db.user.findMany({
       include: {
         _count: {

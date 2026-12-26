@@ -1,11 +1,11 @@
 import Link from "next/link";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import { Plus, Layout, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BulkTaskDialog } from "./bulk-task-dialog";
 
 interface QuickActionsProps {
-  clients: Client[];
+  clients: ClientOption[];
 }
 
 export function QuickActions({ clients }: QuickActionsProps) {

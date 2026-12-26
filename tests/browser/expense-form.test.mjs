@@ -16,9 +16,9 @@ test("the three expense forms share fields, keep the chosen day and tag shared e
   const mock = `export const useRouter=()=>({refresh(){}});
     export const useToast=()=>({toast(){}});
     const users=[{id:'cuser00001',name:'Paty Rojas',image:null},{id:'cuser00002',name:'Stuart Mora',image:null}];
-    const clients=[{id:'cclient0001',name:'Cafetería Sol',logo:null,monthlyRate:0}];
+    const clients=[{id:'cclient0001',name:'Cafetería Sol',logo:null,status:'ACTIVE',monthlyRate:0}];
     export const getUsers=async()=>({success:true,data:users});
-    export const getClients=async()=>({success:true,data:clients});
+    export const getClientOptions=async()=>({success:true,data:clients});
     export const createExpense=async(input)=>{ window.__created=input; return {success:true}; };
     export const getExpenseById=async()=>({success:true,data:{id:'e1',description:'Taxi a rodaje (Compartido - 2 personas)',amount:12.5,category:'TRANSPORTE',date:new Date('2026-10-01T00:00:00Z'),paidByUserId:'cuser00001',clientId:'cclient0001',relatedUserIds:['cuser00001'],totalAmount:12.5}});
     export const useSession=()=>({data:{user:{id:'cuser00001',role:'ADMIN',roleCode:'ADMIN'}}});

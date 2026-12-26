@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { getContentDashboardData } from "@/actions/dashboard-actions";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions } from "@/actions/client-actions";
 import { ProductionRadar } from "@/components/features/content/ProductionRadar";
 import { ClientHealthList } from "@/components/features/content/ClientHealthList";
 import { NextShootWidget } from "@/components/features/content/NextShootWidget";
@@ -25,7 +25,7 @@ export default async function ContentDashboardPage() {
 
   const [dashboardResult, clientsResult] = await Promise.all([
     getContentDashboardData(),
-    getClients(),
+    getClientOptions(),
   ]);
 
   if (!dashboardResult.success || !dashboardResult.data) {
@@ -80,7 +80,10 @@ export default async function ContentDashboardPage() {
           {/* Columna Derecha: Stack vertical */}
           <div className="space-y-6 lg:col-span-1">
             <NextShootWidget shoots={nextShoots} />
-            <ClientHealthList semaphore={semaphore} />
+            <ClientHealthList
+              semaphore={semaphore}
+              clients={clients.map(({ id, logo, color }) => ({ id, logo, color }))}
+            />
             <WarRoom warRoom={warRoom} />
           </div>
         </div>

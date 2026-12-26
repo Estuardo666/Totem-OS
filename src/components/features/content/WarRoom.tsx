@@ -4,6 +4,7 @@ import { format, isPast, differenceInDays } from "date-fns";
 import { es } from "date-fns/locale";
 import { AlertTriangle, Flame, BarChart3 } from "lucide-react";
 import Link from "next/link";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { cn } from "@/lib/utils";
 
 interface WarRoomTask {
@@ -17,6 +18,8 @@ interface WarRoomTask {
   client: {
     id: string;
     name: string;
+    logo?: string | null;
+    color?: string | null;
   };
   assignedTo: {
     id: string;
@@ -189,8 +192,9 @@ export function WarRoom({ warRoom }: WarRoomProps) {
                     )}
                   </div>
                   <div className="text-xs text-muted-foreground space-y-0.5">
-                    <p>
-                      Cliente: <span className="font-medium">{task.client.name}</span>
+                    <p className="flex items-center gap-1.5">
+                      <ClientAvatar name={task.client.name} logo={task.client.logo} color={task.client.color} size={16} />
+                      <span className="truncate font-medium">{task.client.name}</span>
                     </p>
                     {task.assignedTo && (
                       <p>

@@ -10,6 +10,7 @@ import {
   enqueueFinanceAction,
 } from "@/lib/finance-offline-store";
 import { EditExpenseDialog } from "./edit-expense-dialog";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { useToast } from "@/components/ui/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,12 +50,14 @@ interface ExpensesTableProps {
     clientName?: string;
     clientId?: string;
   }>;
+  /** Para la foto junto al nombre del cliente. */
+  clients?: Array<{ id: string; logo?: string | null }>;
   onUpdate?: () => void;
 }
 
 type SortKey = "description" | "category" | "date" | "clientName" | "assignedToName" | "status" | "amount";
 
-export function ExpensesTable({ expenses, onUpdate }: ExpensesTableProps) {
+export function ExpensesTable({ expenses, clients = [], onUpdate }: ExpensesTableProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -255,7 +258,13 @@ export function ExpensesTable({ expenses, onUpdate }: ExpensesTableProps) {
                   </TableCell>
                   <TableCell>
                     {expense.clientName ? (
-                      <span className="text-sm font-medium">{expense.clientName}</span>
+                      <span className="flex items-center gap-2 text-sm font-medium">
+                        <ClientAvatar
+                          name={expense.clientName}
+                          logo={clients.find((client) => client.id === expense.clientId)?.logo}
+                        />
+                        {expense.clientName}
+                      </span>
                     ) : (
                       <span className="text-muted-foreground text-sm">-</span>
                     )}

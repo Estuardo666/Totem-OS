@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { useEffect, useMemo, useState } from "react";
@@ -14,6 +13,8 @@ import {
 } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { OptimizedAvatar } from "@/components/ui/optimized-avatar";
+import { matchesSearch } from "@/lib/client-search";
 import { cn } from "@/lib/utils";
 import { EditClientDialog } from "./edit-client-dialog";
 import { ClientCardContextMenu } from "./client-card-context-menu";
@@ -91,10 +92,10 @@ export function ClientList({ clients, isAdmin, canEditClient = false, users }: C
     PAUSED: clients.filter((c) => isDormant(c.status)).length,
   }), [clients]);
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = query.trim();
   const filteredClients = useMemo(() => {
     const visible = clients.filter((client) => {
-      if (normalizedQuery && !client.name.toLowerCase().includes(normalizedQuery)) return false;
+      if (!matchesSearch(client.name, normalizedQuery)) return false;
       if (statusFilter === "PAUSED") return isDormant(client.status);
       if (statusFilter !== "ALL") return client.status === statusFilter;
       return true;
@@ -230,18 +231,15 @@ function ClientShell({
 function ClientAvatar({ client, size }: { client: ClientRow; size: "md" | "sm" }) {
   const dormant = isDormant(client.status);
   const color = dormant ? "#94a3b8" : client.color || "#6366f1";
-  const box = size === "md" ? "h-12 w-12 rounded-lg text-lg" : "h-9 w-9 rounded-md text-sm";
   return (
-    <div
-      className={cn("relative flex shrink-0 items-center justify-center overflow-hidden font-semibold", box, dormant && "grayscale")}
-      style={{ backgroundColor: hexToRgba(color, 0.14), color }}
-    >
-      {client.logo ? (
-        <Image src={client.logo} alt="" fill className="object-cover" sizes={size === "md" ? "48px" : "36px"} />
-      ) : (
-        client.name.charAt(0).toUpperCase()
-      )}
-    </div>
+    <OptimizedAvatar
+      src={client.logo}
+      alt=""
+      fallback={client.name.charAt(0).toUpperCase()}
+      size={size === "md" ? 48 : 36}
+      className={cn(size === "md" ? "rounded-lg" : "rounded-md", dormant && "grayscale")}
+      fallbackStyle={{ backgroundColor: hexToRgba(color, 0.14), color }}
+    />
   );
 }
 
