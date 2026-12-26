@@ -226,6 +226,8 @@ export async function getClientesConDatosFiscales() {
     select: {
       id: true,
       name: true,
+      logo: true,
+      color: true,
       email: true,
       tipoIdentificacion: true,
       numeroIdentificacion: true,

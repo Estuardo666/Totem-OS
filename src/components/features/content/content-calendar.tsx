@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TaskSheet } from "./task-sheet";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import type { User } from "@prisma/client";
 
 interface ContentCalendarProps {
@@ -234,6 +235,12 @@ export function ContentCalendar({ tasks, users, clients }: ContentCalendarProps)
                               }}
                             >
                               {getTypeIcon(task.type)}
+                              <ClientAvatar
+                                name={task.client.name}
+                                logo={task.client.logo}
+                                color={task.client.color}
+                                size={16}
+                              />
                               <span className="truncate flex-1 font-medium">
                                 {task.client.name}
                               </span>

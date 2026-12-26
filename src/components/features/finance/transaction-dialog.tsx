@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState, useEffect } from "react";
 import { useForm, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSession } from "next-auth/react";
@@ -12,8 +11,7 @@ import {
   type CreateExpenseInput,
   type CreateTransactionInput,
 } from "@/schemas/finance";
-import { getClients } from "@/actions/client-actions";
-import { useDebounce } from "@/hooks/use-debounce";
+import { getClientOptions } from "@/actions/client-actions";
 import { getUsers } from "@/actions/user.actions";
 import { createExpense, createTransaction } from "@/actions/finance-actions";
 import type {
@@ -21,6 +19,7 @@ import type {
   OfflineUserOption,
 } from "@/lib/finance-offline-types";
 import {
+  activeFinanceClients,
   buildFinanceOfflineQueueId,
   cacheFinanceClients,
   cacheFinanceUsers,
@@ -53,13 +52,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ClientSelect } from "@/components/shared/client-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -71,6 +64,7 @@ import {
 } from "./expense-form-fields";
 
 const INCOME_OTHER_OPTION = "__OTHER__";
+const INCOME_EXTRA_OPTIONS = [{ value: INCOME_OTHER_OPTION, label: "Otros" }];
 
 interface TransactionDialogProps {
   children?: React.ReactNode;
@@ -156,7 +150,6 @@ export function TransactionDialog({
   open: controlledOpen,
   onOpenChange,
 }: TransactionDialogProps) {
-  const router = useRouter();
   const { toast } = useToast();
   const { data: session } = useSession();
   const userRole = session?.user?.role;
@@ -179,8 +172,6 @@ export function TransactionDialog({
   const [loadingClients, setLoadingClients] = useState(false);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(isAdmin ? "income" : "expense");
-  const [incomeClientQuery, setIncomeClientQuery] = useState("");
-  const debouncedIncomeClientQuery = useDebounce(incomeClientQuery, 250);
   const [incomeAmountInput, setIncomeAmountInput] = useState<string>("");
   const [honorariosAmountInput, setHonorariosAmountInput] = useState<string>("");
   const [incomeAmountMode, setIncomeAmountMode] = useState<"100" | "50" | "other">("other");
@@ -259,20 +250,20 @@ export function TransactionDialog({
       setLoadingClients(true);
       setLoadingUsers(true);
       
-      Promise.all([getClients(), getUsers()])
-        .then(([clientsResult, usersResult]) => {
-          if (clientsResult.success && clientsResult.data) {
-            const nextClients = clientsResult.data.map((client) => ({
-              id: client.id,
-              name: client.name,
-              logo: client.logo ?? null,
-              monthlyRate: client.monthlyRate ?? 0,
-            }));
-            setClients(nextClients);
-            cacheFinanceClients(nextClients);
+      // Cada lista aparece en cuanto llega, sin esperar a la otra.
+      getClientOptions()
+        .then((result) => {
+          if (result.success && result.data) {
+            setClients(result.data);
+            cacheFinanceClients(result.data);
           }
-          if (usersResult.success && usersResult.data) {
-            const nextUsers = usersResult.data.map((user) => ({
+        })
+        .finally(() => setLoadingClients(false));
+
+      getUsers()
+        .then((result) => {
+          if (result.success && result.data) {
+            const nextUsers = result.data.map((user) => ({
               id: user.id,
               name: user.name,
               image: "image" in user ? user.image ?? null : null,
@@ -281,10 +272,7 @@ export function TransactionDialog({
             cacheFinanceUsers(nextUsers);
           }
         })
-        .finally(() => {
-          setLoadingClients(false);
-          setLoadingUsers(false);
-        });
+        .finally(() => setLoadingUsers(false));
     }
   // honorariosForm e incomeForm son instancias de useForm, estables durante toda
   // la vida del componente.
@@ -297,7 +285,6 @@ export function TransactionDialog({
       incomeForm.reset({ ...incomeForm.formState.defaultValues, periodMonth: getCurrentMonthInEcuador() });
       expenseForm.reset();
       honorariosForm.reset({ ...honorariosForm.formState.defaultValues, periodMonth: getCurrentMonthInEcuador() });
-      setIncomeClientQuery("");
       setIncomeAmountInput("");
       setHonorariosAmountInput("");
       setIncomeOtherText("");
@@ -308,12 +295,7 @@ export function TransactionDialog({
     }
   }, [open, incomeForm, expenseForm, honorariosForm]);
 
-  const filteredIncomeClients = clients.filter((client) =>
-    client.name
-      ?.toLowerCase()
-      .includes(debouncedIncomeClientQuery.trim().toLowerCase())
-  );
-
+  const activeClients = useMemo(() => activeFinanceClients(clients), [clients]);
 
   // Watch selected client for income form to populate percentage-based amount
   const incomeSelectedClientId = incomeForm.watch("clientId");
@@ -431,7 +413,7 @@ export function TransactionDialog({
           title: "Ingreso creado",
           description: "El ingreso se ha registrado correctamente.",
         });
-        router.refresh();
+        // La respuesta de la acción ya trae la página actualizada (revalidatePath).
         setOpen(false);
       } else {
         toast({
@@ -481,7 +463,6 @@ export function TransactionDialog({
           title: "Gasto creado",
           description: "El gasto se ha registrado correctamente.",
         });
-        router.refresh();
         setOpen(false);
       } else {
         toast({
@@ -558,7 +539,6 @@ export function TransactionDialog({
           title: "Honorarios registrados",
           description: "Las transacciones de honorarios se han registrado correctamente.",
         });
-        router.refresh();
         setOpen(false);
       } else {
         const firstError = results.find((result) => !result.success);
@@ -636,61 +616,20 @@ export function TransactionDialog({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Cliente</FormLabel>
-                      <Select
-                        onValueChange={(value) => {
-                          setIncomeClientSelection(value);
-                          if (value === INCOME_OTHER_OPTION) {
-                            field.onChange(undefined);
-                            return;
-                          }
-
-                          field.onChange(value);
-                        }}
-                        value={incomeClientSelection}
-                        disabled={isSubmitting || loadingClients}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Selecciona un cliente" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <div className="p-2">
-                            <Input
-                              placeholder="Buscar cliente..."
-                              value={incomeClientQuery}
-                              onChange={(event) => setIncomeClientQuery(event.target.value)}
-                              onKeyDown={(event) => event.stopPropagation()}
-                              disabled={loadingClients}
-                            />
-                          </div>
-                          {filteredIncomeClients.length === 0 ? (
-                            <div className="px-2 pb-2 text-sm text-muted-foreground">
-                              Sin resultados
-                            </div>
-                          ) : (
-                            filteredIncomeClients.map((client) => (
-                              <SelectItem key={client.id} value={client.id}>
-                                <div className="flex items-center gap-2">
-                                  <Avatar className="h-6 w-6">
-                                    <AvatarImage src={client.logo || undefined} alt={client.name} />
-                                    <AvatarFallback className="text-xs">
-                                      {client.name
-                                        ?.split(" ")
-                                        .map((n) => n[0])
-                                        .join("")
-                                        .toUpperCase()
-                                        .slice(0, 2) || "??"}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                  <span>{client.name}</span>
-                                </div>
-                              </SelectItem>
-                            ))
-                          )}
-                          <SelectItem value={INCOME_OTHER_OPTION}>Otros</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <FormControl>
+                        <ClientSelect
+                          {...field}
+                          clients={activeClients}
+                          value={incomeClientSelection}
+                          onValueChange={(value) => {
+                            setIncomeClientSelection(value);
+                            field.onChange(value === INCOME_OTHER_OPTION ? undefined : value);
+                          }}
+                          trailingOptions={INCOME_EXTRA_OPTIONS}
+                          loading={loadingClients}
+                          disabled={isSubmitting}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -764,7 +703,12 @@ export function TransactionDialog({
                             inputMode="decimal"
                             pattern="[0-9]*[.,]?[0-9]*"
                             value={incomeAmountInput}
-                            onChange={(e) => setIncomeAmountInput(normalizeDecimalInputValue(e.target.value))}
+                            onChange={(e) => {
+                              const nextValue = normalizeDecimalInputValue(e.target.value);
+                              setIncomeAmountInput(nextValue);
+                              // Se guarda al escribir para que Enter envíe el monto visible.
+                              incomeForm.setValue("amount", parseDecimalInputValue(nextValue));
+                            }}
                             onBlur={(e) => {
                               field.onBlur();
                               if (e.target.value === "") {
@@ -919,7 +863,7 @@ export function TransactionDialog({
                 <ExpenseFormFields
                   control={expenseForm.control as unknown as Control<ExpenseFieldValues>}
                   users={users}
-                  clients={clients}
+                  clients={activeClients}
                   disabled={isSubmitting}
                   loadingUsers={loadingUsers}
                   loadingClients={loadingClients}
@@ -1025,7 +969,12 @@ export function TransactionDialog({
                             pattern="[0-9]*[.,]?[0-9]*"
                             className="text-2xl font-bold"
                             value={honorariosAmountInput}
-                            onChange={(e) => setHonorariosAmountInput(normalizeDecimalInputValue(e.target.value))}
+                            onChange={(e) => {
+                              const nextValue = normalizeDecimalInputValue(e.target.value);
+                              setHonorariosAmountInput(nextValue);
+                              // Se guarda al escribir para que Enter envíe el monto visible.
+                              honorariosForm.setValue("amount", parseDecimalInputValue(nextValue));
+                            }}
                             onBlur={(e) => {
                               field.onBlur();
                               if (e.target.value === "") {

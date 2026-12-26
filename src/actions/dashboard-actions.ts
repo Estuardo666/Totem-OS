@@ -41,6 +41,8 @@ export interface DashboardData {
     client: {
       id: string;
       name: string;
+      logo: string | null;
+      color: string | null;
     };
     assignedTo: { id: string; name: string } | null;
     metrics: { id: string } | null;
@@ -345,6 +347,8 @@ export async function getContentDashboardData(): Promise<ApiResponse<DashboardDa
         client: {
           id: task.client.id,
           name: task.client.name,
+          logo: task.client.logo,
+          color: task.client.color,
         },
         assignedTo: task.assignedEditor 
           ? { id: task.assignedEditor.id, name: task.assignedEditor.name }

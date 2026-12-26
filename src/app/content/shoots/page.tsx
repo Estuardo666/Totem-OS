@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions } from "@/actions/client-actions";
 import { getShootings } from "@/actions/shooting-actions";
 import { ShootsClient } from "@/components/features/shoots/shoots-client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,7 +21,7 @@ export default async function ShootsPage() {
 
   // Obtener datos
   const [clientsResult, shootingsResult] = await Promise.all([
-    getClients(),
+    getClientOptions(),
     getShootings(), // Obtener todos los rodajes (sin filtro por mes inicialmente)
   ]);
 

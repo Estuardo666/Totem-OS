@@ -1,12 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -36,13 +36,6 @@ interface NextShootWidgetProps {
 
 const initials = (name: string) =>
   name.split(" ").map((part) => part[0]).join("").toUpperCase().slice(0, 2);
-
-function hexToRgba(hex: string, alpha: number) {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 /**
  * Próximos rodajes como carrusel: un rodaje por diapositiva, flechas y puntos
@@ -105,7 +98,6 @@ export function NextShootWidget({ shoots }: NextShootWidgetProps) {
           style={{ transform: `translateX(-${index * 100}%)` }}
         >
           {shoots.map((shoot, slideIndex) => {
-            const accent = shoot.client.color || "#6366f1";
             const start = new Date(shoot.startTime);
             const end = new Date(shoot.endTime);
             return (
@@ -118,16 +110,7 @@ export function NextShootWidget({ shoots }: NextShootWidgetProps) {
               >
                 {/* Cliente */}
                 <div className="flex items-center gap-3">
-                  <div
-                    className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md text-sm font-semibold"
-                    style={{ backgroundColor: hexToRgba(accent, 0.14), color: accent }}
-                  >
-                    {shoot.client.logo ? (
-                      <Image src={shoot.client.logo} alt="" fill className="object-cover" sizes="44px" />
-                    ) : (
-                      initials(shoot.client.name)
-                    )}
-                  </div>
+                  <ClientAvatar {...shoot.client} size={44} className="rounded-md" />
                   <div className="min-w-0">
                     <p className="truncate text-xs text-muted-foreground">{shoot.client.name}</p>
                     <h3 className="truncate text-base font-semibold">{shoot.title}</h3>

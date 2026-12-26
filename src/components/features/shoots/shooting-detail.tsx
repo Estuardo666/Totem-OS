@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/components/ui/use-toast";
 import type { ShootWithRelations } from "@/lib/shooting-service";
@@ -156,13 +157,7 @@ export function ShootingDetail({
 
           {/* Cliente */}
           <div className="flex items-start gap-3">
-            {(shooting.client as any)?.logo && (
-              <img
-                src={(shooting.client as any).logo}
-                alt={shooting.client.name}
-                className="h-6 w-6 object-contain mt-0.5"
-              />
-            )}
+            <ClientAvatar name={shooting.client.name} logo={shooting.client.logo} color={shooting.client.color} size="md" className="mt-0.5" />
             <div>
               <p className="text-sm font-medium mb-1">Cliente</p>
               <p className="text-sm text-muted-foreground">{shooting.client.name}</p>

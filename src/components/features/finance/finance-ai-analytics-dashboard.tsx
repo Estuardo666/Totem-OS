@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Brain, CalendarRange, CircleAlert, HelpCircle, Lightbulb, RefreshCw, Sparkles, TrendingUp } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { generateFinancialPredictionsAction } from "@/actions";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -423,12 +423,7 @@ export function FinanceAiAnalyticsDashboard({ stats, clientPlans }: FinanceAiAna
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <Avatar className="h-9 w-9 border border-border/60">
-                          <AvatarImage src={client.logo ?? undefined} alt={client.name} />
-                          <AvatarFallback className="text-[11px] font-medium">
-                            {client.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
+                        <ClientAvatar name={client.name} logo={client.logo} size={36} />
                         <div className="min-w-0 space-y-1">
                           <p className="truncate font-medium leading-5">{client.name}</p>
                           <p className="text-xs text-muted-foreground">{client.statusLabel}</p>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getExpensesStats } from "@/actions/finance-actions";
 import { getUsers } from "@/actions/user.actions";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions } from "@/actions/client-actions";
 import { ExpensesSummary } from "@/components/features/finance/expenses-summary";
 import { ExpensesTable } from "@/components/features/finance/expenses-table";
 import { ExpensesCategoryTable } from "@/components/features/finance/expenses-category-table";
@@ -24,7 +24,7 @@ import {
   getCachedFinanceClients,
   getCachedFinanceUsers,
 } from "@/lib/finance-offline-store";
-import type { ExpensesSnapshot } from "@/lib/finance-offline-types";
+import type { ExpensesSnapshot, OfflineClientOption } from "@/lib/finance-offline-types";
 import { currentPeriod, periodKey } from "@/lib/finance-periods";
 import { PageHeader } from "@/components/shared";
 
@@ -53,12 +53,7 @@ export function ExpensesWrapper() {
       name: user.name || "Sin nombre",
     }))
   );
-  const [clients, setClients] = useState<Array<{ id: string; name: string }>>(() =>
-    getCachedFinanceClients().map((client) => ({
-      id: client.id,
-      name: client.name,
-    }))
-  );
+  const [clients, setClients] = useState<OfflineClientOption[]>(() => getCachedFinanceClients());
   const [loading, setLoading] = useState(true);
 
   // Cargar usuarios y clientes
@@ -75,19 +70,14 @@ export function ExpensesWrapper() {
 
     const cachedClients = getCachedFinanceClients();
     if (cachedClients.length > 0) {
-      setClients(
-        cachedClients.map((client) => ({
-          id: client.id,
-          name: client.name,
-        }))
-      );
+      setClients(cachedClients);
     }
 
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       return;
     }
 
-    Promise.all([getUsers(), getClients()])
+    Promise.all([getUsers(), getClientOptions()])
       .then(([usersResult, clientsResult]) => {
         if (usersResult.success && usersResult.data) {
           setUsers(
@@ -105,20 +95,8 @@ export function ExpensesWrapper() {
           );
         }
         if (clientsResult.success && clientsResult.data) {
-          setClients(
-            clientsResult.data.map((client) => ({
-              id: client.id,
-              name: client.name,
-            }))
-          );
-          cacheFinanceClients(
-            clientsResult.data.map((client) => ({
-              id: client.id,
-              name: client.name,
-              logo: client.logo ?? null,
-              monthlyRate: client.monthlyRate ?? 0,
-            }))
-          );
+          setClients(clientsResult.data);
+          cacheFinanceClients(clientsResult.data);
         }
       });
   }, []);
@@ -282,6 +260,7 @@ export function ExpensesWrapper() {
                 <ExpensesClientTable
                   data={projectedExpensesData.clientDistribution}
                   expenses={projectedExpensesData.expenses}
+                  clients={clients}
                 />
               </CardContent>
             </Card>
@@ -292,7 +271,7 @@ export function ExpensesWrapper() {
               <CardTitle>Registro operativo de gastos</CardTitle>
             </CardHeader>
             <CardContent>
-              <ExpensesTable expenses={projectedExpensesData.expenses} onUpdate={reloadData} />
+              <ExpensesTable expenses={projectedExpensesData.expenses} clients={clients} onUpdate={reloadData} />
             </CardContent>
           </Card>
         </div>

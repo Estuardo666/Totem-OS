@@ -10,33 +10,27 @@ import { appendSystemReviewNote } from "@/lib/content-review";
 import { createContentTaskSchema, updateContentTaskSchema, updateTaskMetricsSchema, dynamicTaskMetricsSchema, batchCreateContentTasksSchema } from "@/schemas/content";
 import type { ApiResponse } from "@/types";
 import type { ContentTask, Prisma, TaskMetrics } from "@prisma/client";
-import { sendNotification } from "@/lib/system-notifications";
+import { notifyAdminsWithPush, sendNotification } from "@/lib/system-notifications";
+import { runAfterResponse } from "@/lib/after-response";
 import { auth } from "@/auth";
 
 /**
  * Dispara evento de Pusher para actualizar el dashboard de usuarios afectados
  */
 async function triggerDashboardUpdate(userIds: string[]): Promise<void> {
-  try {
-    const uniqueUserIds = [...new Set(userIds)].filter(Boolean);
-    
-    if (uniqueUserIds.length === 0) return;
+  const uniqueUserIds = [...new Set(userIds)].filter(Boolean);
 
-    for (const userId of uniqueUserIds) {
-      try {
-        await pusherServer.trigger(`private-user-${userId}`, "update-dashboard", {
-          message: "Dashboard actualizado",
-          timestamp: new Date().toISOString(),
-        });
-        console.log(`✅ Evento de actualización del dashboard enviado a usuario ${userId}`);
-      } catch (error) {
-        console.error(`❌ Error al enviar evento de actualización a usuario ${userId}:`, error);
-      }
+  await Promise.all(uniqueUserIds.map(async (userId) => {
+    try {
+      await pusherServer.trigger(`private-user-${userId}`, "update-dashboard", {
+        message: "Dashboard actualizado",
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      // No fallar la operación si Pusher falla
+      console.error(`Error al enviar evento de actualización a usuario ${userId}:`, error);
     }
-  } catch (error) {
-    console.error("❌ Error al disparar eventos de actualización del dashboard:", error);
-    // No fallar la operación si Pusher falla
-  }
+  }));
 }
 
 function shouldResetPublicationDates(previousStatus: string, nextStatus: string) {
@@ -82,12 +76,13 @@ export type ContentTaskWithClient = Prisma.ContentTaskGetPayload<{
   };
 }>;
 
-async function persistTask(validatedData: ReturnType<typeof createContentTaskSchema.parse>) {
-  const client = await db.client.findUnique({
-    where: { id: validatedData.clientId },
-    select: { editorId: true, communityId: true, name: true, logo: true },
-  });
+const taskClientSelect = { id: true, editorId: true, communityId: true, name: true, logo: true } as const;
+type TaskClient = Prisma.ClientGetPayload<{ select: typeof taskClientSelect }>;
 
+async function persistTask(
+  validatedData: ReturnType<typeof createContentTaskSchema.parse>,
+  client: TaskClient | null | undefined
+) {
   const assignedEditorId = validatedData.assignedEditorId ?? client?.editorId ?? null;
   const assignedCommunityId = validatedData.assignedCommunityId ?? client?.communityId ?? null;
 
@@ -121,88 +116,52 @@ async function persistTask(validatedData: ReturnType<typeof createContentTaskSch
   };
 }
 
-async function notifyAndRevalidate({
-  task,
-  clientName,
-  clientLogo,
-  assignedEditorId,
-  assignedCommunityId,
-}: {
-  task: ContentTask;
-  clientName: string | null;
-  clientLogo: string | null;
-  assignedEditorId: string | null;
-  assignedCommunityId: string | null;
-}) {
-  const { auth } = await import("@/auth");
-  const session = await auth();
-  const sessionUserId = session?.user?.id;
-
-  if (assignedEditorId && assignedEditorId !== sessionUserId) {
-    try {
-      await sendNotification({
-        userId: assignedEditorId,
-        message: `Se te ha asignado una nueva tarea como Editor: "${task.title}"${clientName ? ` para ${clientName}` : ""}`,
-        type: "ASSIGNED",
-        createdBy: sessionUserId || undefined,
-        clientLogo: clientLogo || undefined,
-        clientName: clientName || undefined,
-      });
-    } catch (error) {
-      console.error("❌ Error al enviar notificación de asignación (Editor):", error);
-    }
-  }
-
-  if (assignedCommunityId && assignedCommunityId !== sessionUserId) {
-    try {
-      await sendNotification({
-        userId: assignedCommunityId,
-        message: `Se te ha asignado una nueva tarea como Community: "${task.title}"${clientName ? ` para ${clientName}` : ""}`,
-        type: "ASSIGNED",
-        createdBy: sessionUserId || undefined,
-        clientLogo: clientLogo || undefined,
-        clientName: clientName || undefined,
-      });
-    } catch (error) {
-      console.error("❌ Error al enviar notificación de asignación (Community):", error);
-    }
-  }
-
+function revalidateTaskViews() {
   revalidatePath("/content");
   revalidatePath("/content/dashboard");
   revalidatePath("/");
+}
 
+/** Refresca los tableros abiertos. Un fallo de Pusher no afecta a lo guardado. */
+async function refreshOpenBoards() {
   try {
     await publishContentRefresh();
-    console.log("Evento Kanban enviado a Pusher correctamente");
   } catch (error) {
-    console.error("❌ ERROR CRÍTICO AL ENVIAR A PUSHER (Kanban):", error);
+    console.error("Error al enviar el refresco del tablero a Pusher:", error);
   }
+}
 
-  const affectedUserIds: string[] = [];
-  if (assignedEditorId) affectedUserIds.push(assignedEditorId);
-  if (assignedCommunityId) affectedUserIds.push(assignedCommunityId);
-  if (sessionUserId) affectedUserIds.push(sessionUserId);
-  await triggerDashboardUpdate(affectedUserIds);
+/** Avisos de una tarea nueva: asignados, tableros abiertos y administradores. */
+async function notifyTaskCreated(
+  { task, clientName, clientLogo, assignedEditorId, assignedCommunityId }: Awaited<ReturnType<typeof persistTask>>,
+  createdBy: string
+) {
+  const notifyAssignee = async (userId: string | null, roleLabel: string) => {
+    if (!userId || userId === createdBy) return;
+    await sendNotification({
+      userId,
+      message: `Se te ha asignado una nueva tarea como ${roleLabel}: "${task.title}"${clientName ? ` para ${clientName}` : ""}`,
+      type: "ASSIGNED",
+      createdBy,
+      clientLogo: clientLogo || undefined,
+      clientName: clientName || undefined,
+    });
+  };
 
-  // Notificar a los admins sobre la nueva tarea (Pusher + PUSH PWA)
-  try {
-    const { notifyAdminsWithPush } = await import("@/lib/system-notifications");
-    const assignedTo = assignedEditorId || assignedCommunityId ? "asignada" : "sin asignar";
-    const taskInfo = `${task.title}${clientName ? ` - ${clientName}` : ""}`;
-    
-    await notifyAdminsWithPush(
+  await Promise.all([
+    refreshOpenBoards(),
+    triggerDashboardUpdate([assignedEditorId ?? "", assignedCommunityId ?? "", createdBy]),
+    notifyAssignee(assignedEditorId, "Editor"),
+    notifyAssignee(assignedCommunityId, "Community"),
+    notifyAdminsWithPush(
       "Nueva tarea creada",
-      `Se creó una nueva tarea ${assignedTo}: ${taskInfo}`,
+      `Se creó una nueva tarea ${assignedEditorId || assignedCommunityId ? "asignada" : "sin asignar"}: ${task.title}${clientName ? ` - ${clientName}` : ""}`,
       "ADMIN_ALERT",
       "/content",
-      sessionUserId || undefined,
+      createdBy,
       clientLogo || undefined // Rich media: logo del cliente
-    );
-  } catch (error) {
-    console.error("❌ Error al enviar notificaciones PUSH a admins:", error);
-    // No fallar la operación si las notificaciones fallan
-  }
+    ),
+  ]);
 }
 
 /**
@@ -212,17 +171,18 @@ export async function createTask(
   input: unknown
 ): Promise<ApiResponse<ContentTask>> {
   try {
-    await requireAdmin();
+    const actor = await requireAdmin();
     const validatedData = createContentTaskSchema.parse(input);
-    const { task, clientName, clientLogo, assignedEditorId, assignedCommunityId } = await persistTask(validatedData);
-    await notifyAndRevalidate({
-      task,
-      clientName,
-      clientLogo,
-      assignedEditorId,
-      assignedCommunityId,
+    const client = await db.client.findUnique({
+      where: { id: validatedData.clientId },
+      select: taskClientSelect,
     });
-    return { success: true, data: task };
+    const created = await persistTask(validatedData, client);
+
+    revalidateTaskViews();
+    await runAfterResponse("avisos de tarea nueva", () => notifyTaskCreated(created, actor.userId));
+
+    return { success: true, data: created.task };
   } catch (error) {
     return {
       success: false,
@@ -237,70 +197,48 @@ export async function createTasksBatch(
   try {
     await requireAdmin();
     const { tasks } = batchCreateContentTasksSchema.parse(input);
-    const created: ContentTask[] = [];
-    const errors: string[] = [];
-    const affectedUserIds = new Set<string>();
-    const clientNames = new Set<string>();
-    let firstClientLogo: string | null = null;
 
-    // Crear todas las tareas sin notificar individualmente
-    for (const taskInput of tasks) {
-      try {
-        const { task, clientName, clientLogo, assignedEditorId, assignedCommunityId } = await persistTask(taskInput);
-        created.push(task);
-        
-        // Acumular userIds afectados y nombres de clientes
-        if (assignedEditorId) affectedUserIds.add(assignedEditorId);
-        if (assignedCommunityId) affectedUserIds.add(assignedCommunityId);
-        if (clientName) clientNames.add(clientName);
-        
-        // Guardar logo del primer cliente para la notificación
-        if (!firstClientLogo && clientLogo) {
-          firstClientLogo = clientLogo;
-        }
-      } catch (taskError) {
-        errors.push(
-          taskError instanceof Error
-            ? `${taskInput.title}: ${taskError.message}`
-            : `${taskInput.title}: Error desconocido`
-        );
-      }
-    }
+    const clients = await db.client.findMany({
+      where: { id: { in: [...new Set(tasks.map((task) => task.clientId))] } },
+      select: taskClientSelect,
+    });
+    const clientsById = new Map(clients.map((client) => [client.id, client]));
 
-    // Notificación consolidada: solo si se crearon tareas exitosamente
+    // Las tareas son independientes: se guardan a la vez y un fallo no frena al resto.
+    const results = await Promise.allSettled(
+      tasks.map((task) => persistTask(task, clientsById.get(task.clientId)))
+    );
+    const saved = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    const errors = results.flatMap((result, index) =>
+      result.status === "rejected"
+        ? [`${tasks[index].title}: ${result.reason instanceof Error ? result.reason.message : "Error desconocido"}`]
+        : []
+    );
+    const created = saved.map(({ task }) => task);
+
     if (created.length > 0) {
-      try {
-        // Revalidar ruta una sola vez
-        revalidatePath("/content");
+      revalidateTaskViews();
 
-        // Disparar evento consolidado a Pusher
-        await publishContentRefresh();
-        console.log(`Evento batch Kanban enviado: ${created.length} tareas creadas`);
+      // Un solo aviso para todo el lote.
+      await runAfterResponse("avisos de tareas en lote", async () => {
+        const clientSummary = [...new Set(saved.flatMap(({ clientName }) => clientName ?? []))].join(", ");
+        const taskSummary = created.length === 1 ? "1 tarea creada" : `${created.length} tareas creadas`;
 
-        // Dashboard update para usuarios afectados
-        if (affectedUserIds.size > 0) {
-          await triggerDashboardUpdate(Array.from(affectedUserIds));
-        }
-
-        // Notificación consolidada a admins con logo del primer cliente
-        const { notifyAdminsWithPush } = await import("@/lib/system-notifications");
-        const clientSummary = Array.from(clientNames).join(", ");
-        const taskSummary = created.length === 1 
-          ? `1 tarea creada` 
-          : `${created.length} tareas creadas`;
-        
-        await notifyAdminsWithPush(
-          "Tareas creadas en lote",
-          `${taskSummary}${clientSummary ? ` para ${clientSummary}` : ""}`,
-          "ADMIN_ALERT",
-          "/content",
-          undefined,
-          firstClientLogo || undefined // Rich media: logo del primer cliente
-        );
-      } catch (notificationError) {
-        console.error("❌ Error al enviar notificaciones batch:", notificationError);
-        // No fallar la operación si las notificaciones fallan
-      }
+        await Promise.all([
+          refreshOpenBoards(),
+          triggerDashboardUpdate(
+            saved.flatMap(({ assignedEditorId, assignedCommunityId }) => [assignedEditorId ?? "", assignedCommunityId ?? ""])
+          ),
+          notifyAdminsWithPush(
+            "Tareas creadas en lote",
+            `${taskSummary}${clientSummary ? ` para ${clientSummary}` : ""}`,
+            "ADMIN_ALERT",
+            "/content",
+            undefined,
+            saved.find(({ clientLogo }) => clientLogo)?.clientLogo ?? undefined // Rich media: logo del primer cliente
+          ),
+        ]);
+      });
     }
 
     return {
@@ -324,7 +262,7 @@ export async function createTasksBatch(
  */
 export async function getTasks(
   showOnlyMine?: boolean,
-  options: { includeBrandAssets?: boolean } = {}
+  options: { includeBrandAssets?: boolean; clientId?: string } = {}
 ): Promise<ApiResponse<ContentTaskWithClient[]>> {
   const includeBrandAssets = options.includeBrandAssets ?? true;
   try {
@@ -333,6 +271,7 @@ export async function getTasks(
       AND: [
         { client: { status: { not: "INACTIVE" } } },
         taskScope(actor),
+        ...(options.clientId ? [{ clientId: String(options.clientId) }] : []),
         ...(actor.role === "ADMIN" && showOnlyMine ? [{ OR: [
           { assignedEditorId: actor.userId }, { assignedCommunityId: actor.userId },
           { status: "CLIENT_APPROVED" },
@@ -386,7 +325,25 @@ export async function getTasks(
       },
     }) as ContentTaskWithClient[];
 
-    return { success: true, data: tasks.map((task) => actor.role === "ADMIN" ? task : { ...task, reviewToken: null }) };
+    // Cliente y responsables se repiten en cientos de tareas. Al compartir el
+    // mismo objeto, React lo envía una sola vez y la página pesa bastante menos.
+    const shared = new Map<string, unknown>();
+    const share = <T extends { id: string } | null>(value: T): T => {
+      if (!value) return value;
+      if (!shared.has(value.id)) shared.set(value.id, value);
+      return shared.get(value.id) as T;
+    };
+
+    return {
+      success: true,
+      data: tasks.map((task) => ({
+        ...task,
+        client: share(task.client),
+        assignedEditor: share(task.assignedEditor),
+        assignedCommunity: share(task.assignedCommunity),
+        reviewToken: actor.role === "ADMIN" ? task.reviewToken : null,
+      })),
+    };
   } catch (error) {
     return {
       success: false,
@@ -1616,7 +1573,6 @@ export async function bulkUpdateTasks(
           await triggerDashboardUpdate(Array.from(affectedUserIds));
 
           // Notificar a admins sobre bulk update
-          const { notifyAdminsWithPush } = await import("@/lib/system-notifications");
           const clientNames = [...new Set(tasks.map((t) => t.client?.name))].filter(Boolean);
           const clientSummary = clientNames.length <= 2 
             ? clientNames.join(", ") 

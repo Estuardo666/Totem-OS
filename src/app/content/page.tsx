@@ -5,7 +5,7 @@ import { resolveRoleCode } from "@/lib/roles";
 import { auth } from "@/auth";
 import { getTasks } from "@/actions/content-actions";
 import { getContentMonthlyStrategies } from "@/actions/content-strategy-actions";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions } from "@/actions/client-actions";
 import { getUsers } from "@/actions/user.actions";
 import { getShootings } from "@/actions/shooting-actions";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,12 @@ import { BulkTaskDialog } from "@/components/features/content/bulk-task-dialog";
 import { CardSkeleton } from "@/components/ui/skeletons-composite";
 import { AppPageHeader } from "@/components/shared/app-page-header";
 
+// La cabecera y el tablero comparten una sola consulta de clientes.
+type ClientsPromise = ReturnType<typeof getClientOptions>;
+
 // Streamed: renders BulkTaskDialog in the header once clients load
-async function BulkTaskDialogServer({ shouldOpenBulkDialog }: { shouldOpenBulkDialog: boolean }) {
-  const clientsResult = await getClients();
+async function BulkTaskDialogServer({ clientsPromise, shouldOpenBulkDialog }: { clientsPromise: ClientsPromise; shouldOpenBulkDialog: boolean }) {
+  const clientsResult = await clientsPromise;
   const clients = clientsResult.success ? (clientsResult.data ?? []) : [];
   return (
     <BulkTaskDialog
@@ -31,10 +34,10 @@ async function BulkTaskDialogServer({ shouldOpenBulkDialog }: { shouldOpenBulkDi
 }
 
 // Streamed: fetches all board data and renders the full kanban
-async function ContentBody() {
+async function ContentBody({ clientsPromise }: { clientsPromise: ClientsPromise }) {
   const [tasksResult, clientsResult, usersResult, shootingsResult, strategiesResult] = await Promise.all([
     getTasks(),
-    getClients(),
+    clientsPromise,
     getUsers(),
     getShootings(),
     getContentMonthlyStrategies(),
@@ -86,6 +89,7 @@ export default async function ContentPage({
     ? resolvedSearchParams?.bulk[0]
     : resolvedSearchParams?.bulk;
   const shouldOpenBulkDialog = bulkParam === "1" || bulkParam === "true";
+  const clientsPromise = getClientOptions();
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -103,9 +107,9 @@ export default async function ContentPage({
                   <span className="sm:hidden text-xs">Rodajes</span>
                 </Link>
               </Button>
-              {/* BulkTaskDialog streams in after getClients() resolves */}
+              {/* BulkTaskDialog streams in after the client list resolves */}
               {isAdmin && <Suspense fallback={<div className="h-8 w-24 rounded-full bg-muted/50 animate-pulse sm:w-28" />}>
-                <BulkTaskDialogServer shouldOpenBulkDialog={shouldOpenBulkDialog} />
+                <BulkTaskDialogServer clientsPromise={clientsPromise} shouldOpenBulkDialog={shouldOpenBulkDialog} />
               </Suspense>}
               {isAdmin && <Button asChild size="sm" className="rounded-full px-2 sm:px-4">
                 <Link href="/content/new">
@@ -121,7 +125,7 @@ export default async function ContentPage({
       {/* Board streams in after all DB queries complete */}
       <div className="w-full">
         <Suspense fallback={<div className="p-6"><CardSkeleton /></div>}>
-          <ContentBody />
+          <ContentBody clientsPromise={clientsPromise} />
         </Suspense>
       </div>
     </div>

@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { OptimizedAvatar } from "@/components/ui/optimized-avatar";
+import { ClientSelect } from "@/components/shared/client-select";
 import { UserList } from "./user-list-row";
 
 /**
@@ -120,17 +120,6 @@ export function detectExpenseCategory(description: string): ExpenseCategory {
   return "OTROS";
 }
 
-function initialsOf(name: string | null | undefined) {
-  return (
-    name
-      ?.split(" ")
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2) || "??"
-  );
-}
-
 /** Campo de monto: texto libre con coma o punto, sincronizado con el formulario. */
 function AmountInput({
   value,
@@ -206,12 +195,6 @@ export function ExpenseFormFields({
   onDescriptionBlur,
   payerNotice,
 }: ExpenseFormFieldsProps) {
-  const [clientQuery, setClientQuery] = useState("");
-  const query = clientQuery.trim().toLowerCase();
-  const filteredClients = query
-    ? clients.filter((client) => client.name?.toLowerCase().includes(query))
-    : clients;
-
   return (
     <>
       <FormField
@@ -315,53 +298,18 @@ export function ExpenseFormFields({
           render={({ field }) => (
             <FormItem className="min-w-0 flex-1">
               <FormLabel>Cliente (Opcional)</FormLabel>
-              <Select
-                // Al cerrar se limpia la búsqueda, para que el cliente elegido
-                // siga visible en el campo.
-                onOpenChange={(isOpen) => {
-                  if (!isOpen) setClientQuery("");
-                }}
-                onValueChange={(value) => field.onChange(value === "none" ? undefined : value)}
-                value={field.value || "none"}
-                disabled={disabled || loadingClients}
-              >
-                <FormControl>
-                  <SelectTrigger className="min-w-0 gap-2 px-3 sm:px-4">
-                    <SelectValue placeholder="Selecciona un cliente (opcional)" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  {clients.length > 6 && (
-                    <div className="p-2">
-                      <Input
-                        placeholder="Buscar cliente..."
-                        aria-label="Buscar cliente"
-                        value={clientQuery}
-                        onChange={(event) => setClientQuery(event.target.value)}
-                        onKeyDown={(event) => event.stopPropagation()}
-                      />
-                    </div>
-                  )}
-                  <SelectItem value="none">Sin cliente</SelectItem>
-                  {filteredClients.length === 0 && query ? (
-                    <div className="px-2 pb-2 text-sm text-muted-foreground">Sin resultados</div>
-                  ) : (
-                    filteredClients.map((client) => (
-                      <SelectItem key={client.id} value={client.id}>
-                        <div className="flex items-center gap-2">
-                          <OptimizedAvatar
-                            src={client.logo ?? null}
-                            alt={client.name}
-                            fallback={initialsOf(client.name)}
-                            size="sm"
-                          />
-                          <span>{client.name}</span>
-                        </div>
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
+              <FormControl>
+                <ClientSelect
+                  {...field}
+                  clients={clients}
+                  value={field.value || "none"}
+                  onValueChange={(value) => field.onChange(value === "none" ? undefined : value)}
+                  leadingOptions={[{ value: "none", label: "Sin cliente" }]}
+                  loading={loadingClients}
+                  disabled={disabled}
+                  className="min-w-0 px-3 sm:px-4"
+                />
+              </FormControl>
               <FormMessage />
             </FormItem>
           )}

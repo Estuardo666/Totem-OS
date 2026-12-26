@@ -1,17 +1,18 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { createTasksBatch } from "@/actions/content-actions";
 import { formatBulkTaskDate, parseBulkTaskDate } from "@/lib/content-bulk-date";
 import type { ContentTaskType } from "@/types";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import { CheckCircle } from "lucide-react";
 
 interface BulkTaskCreatorProps {
-  clients: Client[];
+  clients: ClientOption[];
   variant?: "card" | "dialog";
   showHeader?: boolean;
   onSuccess?: () => void;
@@ -68,7 +69,7 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
   const shouldShowHeader = !isDialog && showHeader;
 
   const clientByName = useMemo(() => {
-    const map = new Map<string, Client>();
+    const map = new Map<string, ClientOption>();
     clients.forEach((client) => {
       map.set(normalize(client.name), client);
     });
@@ -76,7 +77,7 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
   }, [clients]);
 
   const clientById = useMemo(() => {
-    const map = new Map<string, Client>();
+    const map = new Map<string, ClientOption>();
     clients.forEach((client) => {
       map.set(client.id, client);
     });
@@ -93,7 +94,6 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
       name: client?.name ?? firstWithClient.clientName,
       logo: client?.logo,
       color: client?.color,
-      initial: (client?.name ?? firstWithClient.clientName ?? "?").charAt(0).toUpperCase(),
     };
   }, [clientById, parsedRows]);
 
@@ -270,16 +270,7 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
           <div className="max-h-[300px] overflow-y-auto custom-scroll">
             {currentClient && (
               <div className="flex flex-col items-center gap-2 px-6 py-4 text-center border-b border-border/50">
-                {currentClient.logo ? (
-                  <img src={currentClient.logo} alt={currentClient.name} className="h-10 w-10 rounded-lg object-cover ring-2 ring-border/30" />
-                ) : (
-                  <div
-                    className="flex h-10 w-10 items-center justify-center rounded-lg text-sm font-bold uppercase text-white shadow-md"
-                    style={{ backgroundColor: currentClient.color || "var(--primary)" }}
-                  >
-                    {currentClient.initial}
-                  </div>
-                )}
+                <ClientAvatar {...currentClient} size="lg" />
                 <div className="text-base font-semibold">{currentClient.name}</div>
               </div>
             )}

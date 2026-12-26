@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { getPauseStarts } from "./client-pause-service.ts";
 import { getClientMonthlyClosureRows } from "./finance-monthly-close-service.ts";
 import { accrualDate, paidAtChange, resolvePaidAt } from "./finance-payment-state.ts";
+import { runAfterResponse } from "./after-response.ts";
 import {
   calendarDateBeforeWhere,
   calendarDaysBetween,
@@ -99,27 +100,22 @@ export async function createTransactionInDb(
       },
     });
 
-    // Notificar a los admins sobre nuevos ingresos u honorarios
+    await revalidateFinancePaths(["/finance", "/"]);
+
+    // Avisar a los admins de nuevos ingresos u honorarios, sin hacer esperar a quien registra
     if (transaction.type === "INCOME" || transaction.type === "HONORARIOS") {
-      try {
+      const typeLabel = transaction.type === "INCOME" ? "ingreso" : "honorario";
+      await runAfterResponse("aviso de transacción nueva", async () => {
         const { notifyAdminsWithPush } = await import("@/lib/system-notifications");
-
-        const typeLabel = transaction.type === "INCOME" ? "Ingreso" : "Honorario";
-        const description = transaction.description || "Sin descripción";
-
         await notifyAdminsWithPush(
-          `Nuevo ${typeLabel.toLowerCase()} registrado`,
-          `Se registró un ${typeLabel.toLowerCase()}: ${description} - $${transaction.amount}`,
+          `Nuevo ${typeLabel} registrado`,
+          `Se registró un ${typeLabel}: ${transaction.description || "Sin descripción"} - $${transaction.amount}`,
           "ADMIN_ALERT",
           "/finance",
           userId
         );
-      } catch (error) {
-        console.error("❌ Error al enviar notificaciones a admins:", error);
-      }
+      });
     }
-
-    await revalidateFinancePaths(["/finance", "/"]);
 
     return { success: true, data: transaction };
   } catch (error) {

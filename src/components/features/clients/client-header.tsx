@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Client, User } from "@prisma/client";
 import { Button } from "@/components/ui/button";
-import Image from "next/image";
+import { OptimizedAvatar } from "@/components/ui/optimized-avatar";
 import { EditClientDialog } from "./edit-client-dialog";
 import { ShareReportButton } from "./share-report-button";
 import { useToast } from "@/components/ui/use-toast";
@@ -78,18 +78,15 @@ export function ClientHeader({ client, users, isAdmin = false, canEditClient = f
       <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-4 md:gap-5">
           {/* Radio concéntrico: contenedor 24px − margen → 16px */}
-          <div
-            className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl md:h-[4.5rem] md:w-[4.5rem]"
-            style={{ backgroundColor: hexToRgba(accent, 0.16) }}
-          >
-            {client.logo ? (
-              <Image src={client.logo} alt={client.name} fill className="object-cover" sizes="72px" />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-2xl font-semibold" style={{ color: accent }}>
-                {client.name.charAt(0).toUpperCase()}
-              </div>
-            )}
-          </div>
+          <OptimizedAvatar
+            src={client.logo}
+            alt=""
+            fallback={client.name.charAt(0).toUpperCase()}
+            size={72}
+            priority
+            className="rounded-xl"
+            fallbackStyle={{ backgroundColor: hexToRgba(accent, 0.16), color: accent }}
+          />
 
           <div className="min-w-0 space-y-1.5">
             <h1 className="truncate text-3xl font-semibold">{client.name}</h1>

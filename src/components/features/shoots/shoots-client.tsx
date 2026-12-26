@@ -4,12 +4,12 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShootsView } from "./shoots-view";
 import type { ShootWithRelations } from "@/lib/shooting-service";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import { AppPageHeader } from "@/components/shared/app-page-header";
 
 interface ShootsClientProps {
   shootings: ShootWithRelations[];
-  clients: Client[];
+  clients: ClientOption[];
 }
 
 export function ShootsClient({ shootings, clients }: ShootsClientProps) {

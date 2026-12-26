@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import type { FinanceDashboardPeriodSnapshot } from "@/actions/finance-actions";
+import { FinanceMonthClients } from "@/components/features/finance/finance-month-clients";
 import { cn } from "@/lib/utils";
 import { formatCurrencyWhole } from "@/lib/currency-format";
 
@@ -148,7 +149,12 @@ export function FinanceMonthOverview({ current, previous, trend }: FinanceMonthO
   const inProgress = current.period.isCurrentMonth;
   const prevExpenses = p ? p.directCosts - p.honorarios + p.operatingExpenses : undefined;
   const overdue = r.overdue1To30 + r.overdue31To60 + r.overdue61Plus;
-  const clients = current.clients.filter((c) => c.recognizedRevenue > 0 || c.collectedCash > 0 || c.outstanding > 0);
+  // Al navegador solo viajan las columnas que muestra la tabla.
+  const clients = current.clients
+    .filter((c) => c.recognizedRevenue > 0 || c.collectedCash > 0 || c.outstanding > 0)
+    .map(({ id, name, logo, recognizedRevenue, collectedCash, directCosts, outstanding }) => ({
+      id, name, logo, recognizedRevenue, collectedCash, directCosts, outstanding,
+    }));
 
   return (
     <div className="space-y-4">
@@ -227,36 +233,7 @@ export function FinanceMonthOverview({ current, previous, trend }: FinanceMonthO
           <h2 className="font-semibold">Por cliente</h2>
           <Link href="/finance/receivables" className="text-xs font-medium text-primary hover:underline">Cuentas por cobrar</Link>
         </div>
-        {clients.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Sin movimientos este mes.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm tabular-nums">
-              <thead>
-                <tr className="border-b text-left text-xs text-muted-foreground">
-                  <th className="pb-2 font-normal">Cliente</th>
-                  <th className="pb-2 text-right font-normal">Ingreso</th>
-                  <th className="pb-2 text-right font-normal">Cobrado</th>
-                  <th className="pb-2 text-right font-normal">Gastos</th>
-                  <th className="pb-2 text-right font-normal">Debe</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((c) => (
-                  <tr key={c.id} className="border-b last:border-0">
-                    <td className="py-2 font-medium">{c.name}</td>
-                    <td className="py-2 text-right">{money(c.recognizedRevenue)}</td>
-                    <td className="py-2 text-right">{money(c.collectedCash)}</td>
-                    <td className="py-2 text-right text-muted-foreground">{money(c.directCosts)}</td>
-                    <td className={cn("py-2 text-right", c.outstanding > 0 ? "font-medium text-amber-600" : "text-muted-foreground")}>
-                      {c.outstanding > 0 ? money(c.outstanding) : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <FinanceMonthClients clients={clients} />
         <p className="mt-3 text-xs text-muted-foreground">
           Los gastos por cliente solo incluyen lo asignado a ese cliente; los honorarios se cuentan en el total del mes.
         </p>

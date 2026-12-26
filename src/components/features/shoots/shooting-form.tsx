@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { Loader2, Calendar, MapPin, Users, ChevronDown, ChevronUp, User as UserIcon } from "lucide-react";
@@ -8,13 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ClientSelect } from "@/components/shared/client-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -27,17 +21,17 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 
 import { GooglePlacesAutocomplete, type PlaceDetails } from "@/components/ui/google-places-autocomplete";
 import { useToast } from "@/components/ui/use-toast";
-import { useDebounce } from "@/hooks/use-debounce";
 import { createShooting, updateShooting, type CreateShootingInput, type UpdateShootingInput } from "@/actions/shooting-actions";
 import { getTasks } from "@/actions/content-actions";
 import { getUsers } from "@/actions/user.actions";
-import type { Client, User, ContentTask } from "@prisma/client";
+import type { User, ContentTask } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import type { ShootWithRelations } from "@/lib/shooting-service";
 
 interface ShootingFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  clients: Client[];
+  clients: ClientOption[];
   shooting?: ShootWithRelations | null;
   onCreated?: (shooting: ShootWithRelations) => void;
   initialTitle?: string;
@@ -75,8 +69,6 @@ export function ShootingForm({
   const [scriptUrl, setScriptUrl] = useState("");
   const [audioBriefUrl, setAudioBriefUrl] = useState("");
   const [notes, setNotes] = useState(initialNotes ?? "");
-  const [clientSearch, setClientSearch] = useState("");
-  const debouncedClientSearch = useDebounce(clientSearch, 300);
   const [selectedCrewIds, setSelectedCrewIds] = useState<string[]>([]);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [createCalendarEvent, setCreateCalendarEvent] = useState(true);
@@ -92,27 +84,6 @@ export function ShootingForm({
     const stuart = users.find((u) => u.email === "estuarlito@gmail.com");
     return [paty?.id, stuart?.id].filter(Boolean) as string[];
   }, [users]);
-
-  const normalizeText = useCallback((text: string) =>
-    text
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, ""),
-    []
-  );
-
-  const sortedClients = useMemo(() => 
-    [...clients].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" })),
-    [clients]
-  );
-  
-  const filteredClients = useMemo(() => {
-    const search = normalizeText(debouncedClientSearch).trim();
-    if (!search) return sortedClients;
-    return sortedClients.filter((client) => 
-      normalizeText(client.name).startsWith(search)
-    );
-  }, [sortedClients, debouncedClientSearch, normalizeText]);
 
   // Cargar usuarios al montar
   useEffect(() => {
@@ -153,13 +124,14 @@ export function ShootingForm({
 
   // Cargar tareas cuando se selecciona un cliente
   useEffect(() => {
+    let cancelled = false;
     if (clientId) {
-      getTasks().then((result) => {
-        if (result.success && result.data) {
+      getTasks(undefined, { clientId, includeBrandAssets: false }).then((result) => {
+        if (!cancelled && result.success && result.data) {
           // Filtrar tareas activas del cliente seleccionado
           const activeStatuses = ["IDEA", "RECORDED", "EDITING", "REVIEW_INTERNAL", "REVIEW_CLIENT", "CLIENT_APPROVED", "APPROVED"];
           const clientTasks = result.data.filter(
-            (task) => task.clientId === clientId && activeStatuses.includes(task.status)
+            (task) => activeStatuses.includes(task.status)
           );
           setAvailableTasks(clientTasks);
         }
@@ -167,6 +139,9 @@ export function ShootingForm({
     } else {
       setAvailableTasks([]);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [clientId]);
 
   // Inicializar formulario cuando se abre (modo nuevo) con defaults de voz
@@ -401,34 +376,7 @@ export function ShootingForm({
                 <UserIcon className="h-4 w-4" />
                 Cliente *
               </Label>
-              <Select value={clientId} onValueChange={setClientId} disabled={isPending}>
-                <SelectTrigger id="client">
-                  <SelectValue placeholder="Selecciona un cliente" />
-                </SelectTrigger>
-                <SelectContent>
-                  <div className="px-3 pt-3 pb-2" onKeyDown={(e) => e.stopPropagation()}>
-                    <Input
-                      placeholder="Buscar cliente"
-                      value={clientSearch}
-                      onChange={(e) => setClientSearch(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-                  {filteredClients.map((client) => (
-                    <SelectItem key={client.id} value={client.id}>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage src={(client as any).logo || undefined} alt={client.name} />
-                          <AvatarFallback className="bg-primary text-white text-xs font-medium">
-                            {client.name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span>{client.name}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ClientSelect id="client" clients={clients} value={clientId} onValueChange={setClientId} disabled={isPending} />
             </div>
           </div>
 

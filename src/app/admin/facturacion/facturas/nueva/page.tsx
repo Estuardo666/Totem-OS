@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { matchesSearch } from "@/lib/client-search";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Plus, Trash2, Check, Loader2, ListChecks } from "lucide-react";
@@ -48,6 +50,8 @@ interface TareaCliente {
 interface Cliente {
   id: string;
   name: string;
+  logo: string | null;
+  color: string | null;
   email: string | null;
   numeroIdentificacion: string | null;
   razonSocial: string | null;
@@ -281,14 +285,9 @@ export default function NuevaFacturaPage() {
     }
   };
 
-  const clientesFiltrados = busquedaCliente
-    ? clientes.filter(
-        (c) =>
-          c.name.toLowerCase().includes(busquedaCliente.toLowerCase()) ||
-          c.numeroIdentificacion?.includes(busquedaCliente) ||
-          c.razonSocial?.toLowerCase().includes(busquedaCliente.toLowerCase())
-      )
-    : clientes;
+  const clientesFiltrados = clientes.filter((c) =>
+    matchesSearch(`${c.name} ${c.razonSocial ?? ""} ${c.numeroIdentificacion ?? ""}`, busquedaCliente)
+  );
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -339,12 +338,6 @@ export default function NuevaFacturaPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 max-h-80 overflow-y-auto">
               {clientesFiltrados.map((c) => {
                 const isSelected = clienteSeleccionado?.id === c.id;
-                const iniciales = c.name
-                  .split(" ")
-                  .map((n) => n[0])
-                  .join("")
-                  .toUpperCase()
-                  .slice(0, 2);
                 return (
                   <div
                     key={c.id}
@@ -356,9 +349,7 @@ export default function NuevaFacturaPage() {
                     onClick={() => setClienteSeleccionado(c)}
                   >
                     <div className="flex items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold">
-                        {iniciales}
-                      </div>
+                      <ClientAvatar name={c.name} logo={c.logo} color={c.color} size="lg" />
                       <div className="min-w-0 flex-1">
                         <p className="font-medium truncate">{c.razonSocial ?? c.name}</p>
                         <p className="text-xs text-muted-foreground truncate">

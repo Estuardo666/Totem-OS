@@ -1,6 +1,9 @@
 "use client";
 
-import { Progress } from "@/components/ui/progress";
+import { useState } from "react";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { ClientSearchInput, NoClientMatches } from "@/components/shared/client-search-input";
+import { matchesSearch } from "@/lib/client-search";
 
 interface ClientHealthItem {
   clientId: string;
@@ -12,9 +15,14 @@ interface ClientHealthItem {
 
 interface ClientHealthListProps {
   semaphore: ClientHealthItem[];
+  /** Para la foto junto al nombre del cliente. */
+  clients?: Array<{ id: string; logo?: string | null; color?: string | null }>;
 }
 
-export function ClientHealthList({ semaphore }: ClientHealthListProps) {
+export function ClientHealthList({ semaphore, clients = [] }: ClientHealthListProps) {
+  const [query, setQuery] = useState("");
+  const visible = semaphore.filter((item) => matchesSearch(item.clientName, query));
+
   if (semaphore.length === 0) {
     return (
       <div className="rounded-3xl border border-gray-200 dark:border-gray-800 bg-card dark:bg-gray-900 p-6">
@@ -52,8 +60,11 @@ export function ClientHealthList({ semaphore }: ClientHealthListProps) {
   return (
     <div className="rounded-3xl border border-gray-200 dark:border-gray-800 bg-card dark:bg-gray-900 transition-shadow p-6 space-y-4">
       <h2 className="text-lg font-bold">Salud de Clientes</h2>
+      <ClientSearchInput value={query} onChange={setQuery} className="sm:w-full" />
+      {visible.length === 0 ? <NoClientMatches query={query} /> : null}
       <div className="space-y-3">
-        {semaphore.map((item) => {
+        {visible.map((item) => {
+          const client = clients.find((entry) => entry.id === item.clientId);
           const progress =
             item.totalTasks > 0
               ? Math.round((item.completedTasks / item.totalTasks) * 100)
@@ -62,8 +73,11 @@ export function ClientHealthList({ semaphore }: ClientHealthListProps) {
 
           return (
             <div key={item.clientId} className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">{item.clientName}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                  <ClientAvatar name={item.clientName} logo={client?.logo} color={client?.color} />
+                  <span className="truncate">{item.clientName}</span>
+                </span>
                 <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${statusConfig.bgColor} border border-border/50`}>
                   <div className={`w-2 h-2 rounded-full ${statusConfig.dotColor}`} />
                   <span className={`text-xs font-medium ${statusConfig.textColor}`}>

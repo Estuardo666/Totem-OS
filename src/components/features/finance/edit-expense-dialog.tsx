@@ -9,10 +9,10 @@ import {
   updateExpenseSchema,
   type UpdateExpenseInput,
 } from "@/schemas/finance";
-import type { User, Client } from "@prisma/client";
+import type { User } from "@prisma/client";
 import { updateExpense, getExpenseById } from "@/actions/finance-actions";
 import { getUsers } from "@/actions/user.actions";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions, type ClientOption } from "@/actions/client-actions";
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,7 +41,7 @@ export function EditExpenseDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loadingExpense, setLoadingExpense] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
+  const [clients, setClients] = useState<ClientOption[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [loadingClients, setLoadingClients] = useState(false);
   // Sufijo "(Compartido - N personas)" del gasto original: se oculta al editar
@@ -72,7 +72,7 @@ export function EditExpenseDialog({
       Promise.all([
         getExpenseById(expenseId),
         getUsers(),
-        getClients(),
+        getClientOptions(),
       ])
         .then(([expenseResult, usersResult, clientsResult]) => {
           if (expenseResult.success && expenseResult.data) {

@@ -12,16 +12,17 @@ const SelectGroup = SelectPrimitive.Group;
 
 const SelectValue = SelectPrimitive.Value;
 
+/** Aspecto compartido por todo control que abre una lista (también ClientSelect). */
+export const selectTriggerClassName =
+  "flex h-10 w-full items-center justify-between rounded-full border border-transparent bg-foreground/[0.045] px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground hover:bg-primary/[0.1] focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 transition-colors duration-260 ease-soft";
+
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
 >(({ className, children, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
-    className={cn(
-      "flex h-10 w-full items-center justify-between rounded-full border border-transparent bg-foreground/[0.045] px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground hover:bg-primary/[0.1] focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 transition-colors duration-260 ease-soft",
-      withoutShape(className)
-    )}
+    className={cn(selectTriggerClassName, withoutShape(className))}
     {...props}
   >
     {children}

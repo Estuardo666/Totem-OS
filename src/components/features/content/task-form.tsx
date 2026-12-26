@@ -16,7 +16,7 @@ import {
 import { generateTaskOptionsAction, refineTaskContentAction } from "@/actions/ai-actions";
 import { AiContentAssistant } from "@/components/features/ai/ai-content-assistant";
 import { createContentTaskSchema, type CreateContentTaskInput } from "@/schemas/content";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import { createTask } from "@/actions/content-actions";
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import type { OurFileRouter } from "@/app/api/uploadthing/core";
 import Image from "next/image";
 import Link from "next/link";
 import { Separator } from "@/components/ui/separator";
+import { ClientSelect } from "@/components/shared/client-select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Form,
@@ -47,7 +48,7 @@ import {
 import { cn } from "@/lib/utils";
 
 interface TaskFormProps {
-  clients: Client[];
+  clients: ClientOption[];
   users: UserWithTaskCount[];
 }
 
@@ -174,8 +175,6 @@ export function TaskForm({ clients, users }: TaskFormProps) {
             title: "Tarea creada",
             description: `La tarea "${result.data.title}" ha sido creada exitosamente.`,
           });
-          // Forzar refresco de los datos antes de redirigir
-          router.refresh();
           // Redirigir a la lista de contenido (la UI se actualizará automáticamente gracias a revalidatePath)
           router.push("/content");
         } else {
@@ -305,32 +304,9 @@ export function TaskForm({ clients, users }: TaskFormProps) {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Cliente</FormLabel>
-              <Select
-                onValueChange={field.onChange}
-                value={field.value}
-                disabled={isPending}
-              >
-                <FormControl>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecciona un cliente" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  {clients.map((client) => (
-                    <SelectItem key={client.id} value={client.id}>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage src={client.logo || undefined} alt={client.name} />
-                          <AvatarFallback className="bg-primary text-white text-xs font-medium">
-                            {client.name.slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span>{client.name}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <FormControl>
+                <ClientSelect {...field} clients={clients} onValueChange={field.onChange} disabled={isPending} />
+              </FormControl>
               <FormMessage />
             </FormItem>
           )}

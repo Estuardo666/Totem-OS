@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { resolveRoleCode } from "@/lib/roles";
 import { canEditAssignedTask, editorNextStatuses } from "@/lib/access-policy";
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useMemo, useTransition } from "react";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -51,6 +51,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ClientSelect } from "@/components/shared/client-select";
 import { TaskReviewTab } from "@/components/features/content/task-review-tab";
 
 const CONTENT_TASK_TYPES: readonly ContentTaskType[] = ["REEL", "FLYER", "STORY"];
@@ -88,12 +89,6 @@ const ensureTaskStatus = (value?: string | null): ContentTaskStatus =>
 
 const ensureTaskPriority = (value?: string | null): TaskPriority =>
   isTaskPriority(value) ? (value as TaskPriority) : "MEDIUM";
-
-const normalizeText = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "");
 
 const formatDateForInput = (value?: Date | string | null) => {
   if (!value) return undefined;
@@ -164,14 +159,12 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
   const [isPending, startTransition] = useTransition();
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [clientSearch, setClientSearch] = useState("");
 
-  const sortedClients = [...clients].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
-  const filteredClients = sortedClients.filter((client) => {
-    const search = normalizeText(clientSearch).trim();
-    if (!search) return true;
-    return normalizeText(client.name).startsWith(search);
-  });
+  // El cliente de la tarea sigue visible aunque ya no esté entre los activos.
+  const clientOptions = useMemo(
+    () => (task && !clients.some((client) => client.id === task.clientId) ? [...clients, task.client] : clients),
+    [clients, task]
+  );
 
   const isNewTask = !task;
   
@@ -180,14 +173,11 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
     defaultValues: buildTaskFormValues(task, initialScheduledAt, initialDefaults),
   });
 
-  const selectedClientId = form.watch("clientId");
   const feedbackValue = form.watch("clientFeedback");
-  const selectedClient = filteredClients.find((c) => c.id === selectedClientId) || clients.find((c) => c.id === selectedClientId) || task?.client;
 
   // Resetear el formulario cuando cambia la tarea o se abre para crear nueva
   useEffect(() => {
     form.reset(buildTaskFormValues(task, initialScheduledAt, initialDefaults));
-    setClientSearch("");
   }, [task, form, initialScheduledAt, initialDefaults]);
 
   const onSubmit = async (data: TaskFormValues) => {
@@ -223,8 +213,7 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
               title: "Tarea creada",
               description: `La tarea "${result.data?.title}" ha sido creada exitosamente.`,
             });
-            // La UI se actualizará automáticamente gracias a revalidatePath
-            router.refresh();
+            // La respuesta de la acción ya trae la página actualizada (revalidatePath).
             onOpenChange(false);
           } else {
             toast({
@@ -396,68 +385,15 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
                     render={({ field }) => (
                       <FormItem className="space-y-2">
                         <FormLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Cliente</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value}
-                          disabled={!isNewTask || isPending}
-                        >
-                          <FormControl>
-                            <SelectTrigger className={`justify-start rounded-xl px-4 py-3 md:py-4 border-2 transition-all ${selectedClient ? 'border-opacity-30 bg-opacity-5' : 'border-input'}`}
-                              style={selectedClient ? {
-                                borderColor: selectedClient.color || '#2563eb',
-                                backgroundColor: `${selectedClient.color || '#2563eb'}0d`
-                              } : undefined}
-                            >
-                              {selectedClient ? (
-                                <div className="flex items-center gap-3 w-full">
-                                  <div className="relative flex-shrink-0">
-                                    <Avatar className="h-10 w-10 md:h-12 md:w-12 border-2" style={{ borderColor: selectedClient.color || '#2563eb' }}>
-                                      {selectedClient.logo ? (
-                                        <AvatarImage src={selectedClient.logo} alt={selectedClient.name} />
-                                      ) : null}
-                                      <AvatarFallback className="text-white text-sm font-bold" style={{ backgroundColor: selectedClient.color || '#2563eb' }}>
-                                        {selectedClient.name?.slice(0, 2).toUpperCase()}
-                                      </AvatarFallback>
-                                    </Avatar>
-                                  </div>
-                                  <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-medium truncate">{selectedClient.name}</p>
-                                  </div>
-                                </div>
-                              ) : (
-                                <SelectValue placeholder="Selecciona un cliente" className="text-muted-foreground" />
-                              )}
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="rounded-xl">
-                            <div className="px-3 py-3" onKeyDown={(e) => e.stopPropagation()}>
-                              <Input
-                                placeholder="Buscar cliente"
-                                value={clientSearch}
-                                onChange={(e) => setClientSearch(e.target.value)}
-                                autoFocus
-                                className="rounded-lg h-9"
-                              />
-                            </div>
-                            <div className="max-h-64 overflow-y-auto">
-                              {filteredClients.map((client) => (
-                                <SelectItem key={client.id} value={client.id} className="rounded-lg">
-                                  <div className="flex items-center gap-2">
-                                    <Avatar className="h-8 w-8 border" style={{ borderColor: client.color || '#2563eb' }}>
-                                      {client.logo ? (
-                                        <AvatarImage src={client.logo} alt={client.name} />
-                                      ) : null}
-                                      <AvatarFallback className="text-white text-xs font-bold" style={{ backgroundColor: client.color || '#2563eb' }}>
-                                        {client.name.slice(0, 2).toUpperCase()}
-                                      </AvatarFallback>
-                                    </Avatar>
-                                    <span className="font-medium">{client.name}</span>
-                                  </div>
-                                </SelectItem>
-                              ))}
-                            </div>
-                          </SelectContent>
-                        </Select>
+                        <FormControl>
+                          <ClientSelect
+                            {...field}
+                            clients={clientOptions}
+                            onValueChange={field.onChange}
+                            disabled={!isNewTask || isPending}
+                            className="h-12"
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}

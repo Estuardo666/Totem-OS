@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +16,7 @@ import { BulkTaskCreator } from "./bulk-task-creator";
 import { Layers } from "lucide-react";
 
 interface BulkTaskDialogProps {
-  clients: Client[];
+  clients: ClientOption[];
   defaultOpen?: boolean;
   label?: string;
   buttonVariant?: "default" | "secondary" | "destructive" | "outline" | "ghost" | "link";

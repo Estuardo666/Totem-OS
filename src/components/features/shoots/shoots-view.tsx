@@ -24,11 +24,12 @@ import { useToast } from "@/components/ui/use-toast";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ShootWithRelations } from "@/lib/shooting-service";
 import { parseCalendarSyncResponse } from "@/lib/calendar-sync-response";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
+import { ClientSelect } from "@/components/shared/client-select";
 
 interface ShootsViewProps {
   shootings: ShootWithRelations[];
-  clients: Client[];
+  clients: ClientOption[];
 }
 
 export function ShootsView({ shootings: initialShootings, clients }: ShootsViewProps) {
@@ -238,19 +239,14 @@ export function ShootsView({ shootings: initialShootings, clients }: ShootsViewP
 
       {/* Filtros */}
       <div className="flex flex-col md:flex-row gap-4">
-        <Select value={selectedClientId} onValueChange={setSelectedClientId}>
-          <SelectTrigger className="w-full md:w-[200px]">
-            <SelectValue placeholder="Todos los clientes" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos los clientes</SelectItem>
-            {clients.map((client) => (
-              <SelectItem key={client.id} value={client.id}>
-                {client.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ClientSelect
+          aria-label="Filtrar por cliente"
+          clients={clients}
+          value={selectedClientId}
+          onValueChange={setSelectedClientId}
+          leadingOptions={[{ value: "all", label: "Todos los clientes" }]}
+          className="w-full md:w-[220px]"
+        />
 
         <Select value={selectedStatus} onValueChange={setSelectedStatus}>
           <SelectTrigger className="w-full md:w-[200px]">

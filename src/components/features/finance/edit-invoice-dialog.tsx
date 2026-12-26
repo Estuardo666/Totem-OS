@@ -10,11 +10,12 @@ import {
   type UpdateInvoiceInput,
 } from "@/schemas/finance";
 import type { Invoice } from "@prisma/client";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions, type ClientOption } from "@/actions/client-actions";
 import { updateInvoice } from "@/actions/finance-actions";
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ClientSelect } from "@/components/shared/client-select";
 import {
   Dialog,
   DialogContent,
@@ -52,7 +53,8 @@ export function EditInvoiceDialog({
   const router = useRouter();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
+  const [clients, setClients] = useState<ClientOption[]>([]);
+  const [loadingClients, setLoadingClients] = useState(true);
 
   const form = useForm<UpdateInvoiceInput>({
     resolver: zodResolver(updateInvoiceSchema),
@@ -69,12 +71,13 @@ export function EditInvoiceDialog({
   // Cargar clientes cuando se abre el dialog
   useEffect(() => {
     if (open) {
-      getClients()
+      getClientOptions()
         .then((result) => {
           if (result.success && result.data) {
             setClients(result.data);
           }
-        });
+        })
+        .finally(() => setLoadingClients(false));
     }
   }, [open]);
 
@@ -148,24 +151,15 @@ export function EditInvoiceDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Cliente</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value}
-                    disabled={isSubmitting}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecciona un cliente" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {clients.map((client) => (
-                        <SelectItem key={client.id} value={client.id}>
-                          {client.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <ClientSelect
+                      {...field}
+                      clients={clients}
+                      onValueChange={field.onChange}
+                      loading={loadingClients}
+                      disabled={isSubmitting}
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}

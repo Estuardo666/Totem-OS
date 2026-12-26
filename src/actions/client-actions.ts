@@ -601,8 +601,54 @@ export async function getClientProfitability(
   }
 }
 
+const clientOptionSelect = {
+  id: true,
+  name: true,
+  logo: true,
+  color: true,
+  status: true,
+  monthlyRate: true,
+  monthlyReels: true,
+  monthlyFlyers: true,
+  editorId: true,
+  communityId: true,
+  brandDNA: true,
+} satisfies Prisma.ClientSelect;
+
+export type ClientOption = Prisma.ClientGetPayload<{ select: typeof clientOptionSelect }>;
+
 /**
- * Server Action para obtener todos los clientes
+ * Lista ligera de clientes para selectores, filtros y tableros: solo sus datos
+ * básicos, sin leer tareas, rodajes ni comentarios. Para métricas, getClients().
+ */
+export async function getClientOptions(): Promise<ApiResponse<ClientOption[]>> {
+  try {
+    const actor = await requireActor("clients.read");
+    const clients = await db.client.findMany({
+      where: clientScope(actor),
+      select: clientOptionSelect,
+      orderBy: { createdAt: "desc" },
+    });
+
+    return {
+      success: true,
+      // La tarifa y la deuda son datos comerciales: solo para administradores.
+      data: actor.role === "ADMIN" ? clients : clients.map((client) => ({
+        ...client,
+        monthlyRate: 0,
+        status: client.status === "DEBT" ? "ACTIVE" : client.status,
+      })),
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Error al obtener clientes",
+    };
+  }
+}
+
+/**
+ * Server Action para obtener todos los clientes con sus métricas del mes
  * Retorna los clientes ordenados por fecha de creación descendente
  */
 export async function getClients(): Promise<ApiResponse<Array<
@@ -620,13 +666,6 @@ export async function getClients(): Promise<ApiResponse<Array<
 >>> {
   try {
     const actor = await requireActor("clients.read");
-    // 0. Verificar autenticación
-    const { auth } = await import("@/auth");
-    const session = await auth();
-    if (!session?.user) {
-      return { success: false, error: "No autenticado" };
-    }
-
     const now = new Date();
     const { start: currentMonthStart, end: currentMonthEnd } = periodRange(currentPeriod(now));
 

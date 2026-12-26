@@ -11,7 +11,8 @@ import { ContentAccountsView } from "./content-accounts-view";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import type { ContentTaskWithClient } from "@/actions/content-actions";
-import type { Client, User } from "@prisma/client";
+import type { User } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import type { ContentFactoryShoot, ContentMonthlyStrategyRecord } from "./content-accounts-utils";
 
 // Calendar is only loaded when the user switches to the calendar tab
@@ -22,7 +23,7 @@ const ContentCalendar = dynamic(
 
 interface ContentFactoryWrapperProps {
   tasks: ContentTaskWithClient[];
-  clients: Client[];
+  clients: ClientOption[];
   users: User[];
   shootings: ContentFactoryShoot[];
   strategies: ContentMonthlyStrategyRecord[];

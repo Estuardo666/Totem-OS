@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { resolveRoleCode } from "@/lib/roles";
-import { getClients } from "@/actions/client-actions";
+import { getClientOptions } from "@/actions/client-actions";
 import { getUsers } from "@/actions/user.actions";
 import { TaskForm } from "@/components/features/content/task-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +11,7 @@ export default async function NewContentTaskPage() {
   if (resolveRoleCode((await auth())?.user) !== "ADMIN") redirect("/content");
   // Obtener la lista de clientes y usuarios en el servidor
   const [clientsResult, usersResult] = await Promise.all([
-    getClients(),
+    getClientOptions(),
     getUsers(),
   ]);
 

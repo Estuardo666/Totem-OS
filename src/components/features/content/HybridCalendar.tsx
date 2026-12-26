@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 import {
   Dialog,
   DialogContent,
@@ -75,14 +76,7 @@ const getInitials = (text: string) =>
 
 const renderClientChip = (name: string, logo?: string | null) => (
   <div className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-sm text-foreground">
-    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-xs overflow-hidden">
-      {logo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={logo} alt={name} className="h-full w-full object-cover" />
-      ) : (
-        getInitials(name)
-      )}
-    </span>
+    <ClientAvatar name={name} logo={logo} size="md" />
     <span className="font-medium">{name}</span>
   </div>
 );

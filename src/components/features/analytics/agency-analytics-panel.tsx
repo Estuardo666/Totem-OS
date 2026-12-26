@@ -25,6 +25,9 @@ import type { AgencyAnalytics, AgencyClientRow } from "@/lib/metrics/agency-anal
 import type { AnalyticsPeriod } from "@/lib/metrics/analytics-data";
 import { buildAgencyAnalyticsCsv } from "@/lib/metrics/analytics-csv";
 import { DownloadCsvButton } from "./download-csv-button";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { ClientSearchInput, NoClientMatches } from "@/components/shared/client-search-input";
+import { matchesSearch } from "@/lib/client-search";
 import { PeriodSelector } from "./period-selector";
 
 type SortKey = "name" | "reach" | "engagementRate" | "growthRate" | "healthScore" | "adSpend" | "engagement" | "consistency" | "published" | "reachDelta" | "roas";
@@ -67,19 +70,6 @@ const BAND_STYLE: Record<HealthBand, { text: string; bg: string; bar: string; la
   bad: { text: "text-red-600 dark:text-red-400", bg: "bg-red-500/10", bar: "bg-red-500", label: "Crítico" },
   none: { text: "text-muted-foreground", bg: "bg-muted", bar: "bg-muted-foreground/40", label: "Sin datos" },
 };
-
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
-}
-
-function ClientAvatar({ name, logo }: { name: string; logo: string | null }) {
-  return logo ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={logo} alt="" className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-border/60" />
-  ) : (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground">{initials(name)}</span>
-  );
-}
 
 function Delta({ pct, neutral }: { pct: number | null; neutral?: boolean }) {
   if (pct === null) return <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">nuevo</span>;
@@ -167,11 +157,15 @@ export function AgencyAnalyticsPanel({ initial }: AgencyAnalyticsPanelProps) {
   const [data, setData] = useState<AgencyAnalytics>(initial);
   const [period, setPeriod] = useState<AnalyticsPeriod>(initial.period.days as AnalyticsPeriod);
   const [sortKey, setSortKey] = useState<SortKey>("healthScore");
+  const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const reduce = useReducedMotion();
 
-  const rows = useMemo(() => [...data.clients].sort((a, b) => compare(a, b, sortKey)), [data.clients, sortKey]);
+  const rows = useMemo(
+    () => data.clients.filter((client) => matchesSearch(client.name, query)).sort((a, b) => compare(a, b, sortKey)),
+    [data.clients, query, sortKey]
+  );
 
   const handlePeriodChange = (next: AnalyticsPeriod) => {
     setPeriod(next);
@@ -284,6 +278,7 @@ export function AgencyAnalyticsPanel({ initial }: AgencyAnalyticsPanelProps) {
               <h2 className="text-sm font-semibold">Clientes</h2>
               <p className="text-xs text-muted-foreground">Toca un encabezado para ordenar</p>
             </div>
+            <ClientSearchInput value={query} onChange={setQuery} className="order-last md:order-none" />
             <label className="relative flex items-center gap-2 text-xs text-muted-foreground md:hidden">
               Ordenar
               <select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)} className="h-8 appearance-none rounded-lg border bg-background pl-2.5 pr-7 text-xs text-foreground">
@@ -295,8 +290,10 @@ export function AgencyAnalyticsPanel({ initial }: AgencyAnalyticsPanelProps) {
             </label>
           </div>
 
+          {rows.length === 0 && query ? <NoClientMatches query={query} /> : null}
+
           {/* Tabla (md+) */}
-          <div className="hidden overflow-x-auto md:block">
+          <div className={`hidden overflow-x-auto ${rows.length === 0 && query ? "" : "md:block"}`}>
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border/70 text-left text-xs uppercase tracking-[0.06em] text-muted-foreground">
@@ -314,7 +311,7 @@ export function AgencyAnalyticsPanel({ initial }: AgencyAnalyticsPanelProps) {
                   <tr key={client.clientId} className="group transition-colors hover:bg-primary/[0.1]">
                     <td className="sticky left-0 z-10 bg-card py-3 pl-5 pr-3 transition-colors group-hover:bg-primary/[0.1]">
                       <Link href={`/clients/${client.clientId}`} className="flex min-w-[200px] items-center gap-3">
-                        <ClientAvatar name={client.name} logo={client.logo} />
+                        <ClientAvatar name={client.name} logo={client.logo} size="md" className="rounded-lg" />
                         <span className="min-w-0">
                           <span className="block max-w-[240px] truncate font-medium group-hover:underline">{client.name}</span>
                           <span className="mt-1 block"><Networks c={client.connections} /></span>
@@ -347,7 +344,7 @@ export function AgencyAnalyticsPanel({ initial }: AgencyAnalyticsPanelProps) {
             {rows.map((client) => (
               <li key={client.clientId}>
                 <Link href={`/clients/${client.clientId}`} className="flex items-center gap-3 px-5 py-3.5 active:bg-muted/40">
-                  <ClientAvatar name={client.name} logo={client.logo} />
+                  <ClientAvatar name={client.name} logo={client.logo} size="md" className="rounded-lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{client.name}</span>
                     <span className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">

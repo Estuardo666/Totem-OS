@@ -13,17 +13,14 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { ClientSelect } from "@/components/shared/client-select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { ContentTaskWithClient } from "@/actions/content-actions";
-import type { Client, User } from "@prisma/client";
+import type { User } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 import { resolveRoleCode } from "@/lib/roles";
 
-const normalizeText = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "");
+const ALL_CLIENTS = [{ value: "all", label: "Todos los clientes" }];
 
 const CONTENT_TYPE_LABELS: Record<string, string> = {
   REEL: "Reel",
@@ -99,7 +96,7 @@ function matchesTaskAssignment(
 
 interface ContentFiltersProps {
   tasks: ContentTaskWithClient[];
-  clients: Client[];
+  clients: ClientOption[];
   users: User[];
   onFilterChange: (filteredTasks: ContentTaskWithClient[]) => void;
   onClientChange?: (clientId: string) => void;
@@ -129,15 +126,9 @@ export function ContentFilters({
   const [selectedMonth, setSelectedMonth] = useState<string>(() => format(new Date(), "yyyy-MM"));
   const [selectedUserId, setSelectedUserId] = useState<string>("all");
   const [selectedType, setSelectedType] = useState<string>("all");
-  const [clientSearch, setClientSearch] = useState("");
   const filterTriggerClassName = "h-9 w-full rounded-full px-3 text-xs sm:text-sm";
 
-  const sortedClients = [...clients].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
-  const filteredClients = sortedClients.filter((client) => {
-    const search = normalizeText(clientSearch).trim();
-    if (!search) return true;
-    return normalizeText(client.name).startsWith(search);
-  });
+  const selectableClients = useMemo(() => clients.filter((client) => client.status !== "INACTIVE"), [clients]);
   const selectedClient = selectedClientId !== "all"
     ? clients.find((client) => client.id === selectedClientId) ?? null
     : null;
@@ -254,7 +245,6 @@ export function ContentFilters({
     setSelectedClientId("all");
     setSelectedUserId("all");
     setSelectedType("all");
-    setClientSearch("");
 
     if (onClientChange) {
       onClientChange("all");
@@ -265,59 +255,18 @@ export function ContentFilters({
     return (
       <>
         <div className={wrapperClassName}>
-          <Select
+          <ClientSelect
+            aria-label="Filtrar por cliente"
+            clients={selectableClients}
             value={selectedClientId}
             onValueChange={(value) => {
               setSelectedClientId(value);
-              if (onClientChange) {
-                onClientChange(value);
-              }
+              onClientChange?.(value);
               onSelect?.();
             }}
-          >
-            <SelectTrigger className={filterTriggerClassName}>
-              <SelectValue placeholder="Filtrar por cliente" />
-            </SelectTrigger>
-            <SelectContent>
-              <div className="px-3 pt-3 pb-2" onKeyDown={(e) => e.stopPropagation()}>
-                <Input
-                  placeholder="Buscar cliente"
-                  value={clientSearch}
-                  onChange={(e) => setClientSearch(e.target.value)}
-                  autoFocus
-                />
-              </div>
-              <SelectItem value="all">Todos los clientes</SelectItem>
-              {filteredClients
-                .filter((client) => client.status !== "INACTIVE")
-                .map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    <div className="flex items-center gap-2">
-                      {(client as any).logo ? (
-                        <img
-                          src={(client as any).logo}
-                          alt={client.name}
-                          className="h-4 w-4 object-contain"
-                        />
-                      ) : (
-                        <div
-                          className="h-4 w-4 rounded flex items-center justify-center text-white text-xs font-medium"
-                          style={{ backgroundColor: client.color || "#000000" }}
-                        >
-                          {client.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")
-                            .substring(0, 2)
-                            .toUpperCase()}
-                        </div>
-                      )}
-                      <span>{client.name}</span>
-                    </div>
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
+            leadingOptions={ALL_CLIENTS}
+            className={filterTriggerClassName}
+          />
         </div>
 
         <div className={wrapperClassName}>
@@ -489,7 +438,7 @@ export function ContentFilters({
                   <button
                     type="button"
                     onClick={() => {
-                      if (filter.key === "client") { setSelectedClientId("all"); setClientSearch(""); if (onClientChange) onClientChange("all"); }
+                      if (filter.key === "client") { setSelectedClientId("all"); if (onClientChange) onClientChange("all"); }
                       if (filter.key === "user") setSelectedUserId("all");
                       if (filter.key === "type") setSelectedType("all");
                     }}
@@ -527,7 +476,7 @@ export function ContentFilters({
               <button
                 type="button"
                 onClick={() => {
-                  if (filter.key === "client") { setSelectedClientId("all"); setClientSearch(""); if (onClientChange) onClientChange("all"); }
+                  if (filter.key === "client") { setSelectedClientId("all"); if (onClientChange) onClientChange("all"); }
                   if (filter.key === "user") setSelectedUserId("all");
                   if (filter.key === "type") setSelectedType("all");
                 }}

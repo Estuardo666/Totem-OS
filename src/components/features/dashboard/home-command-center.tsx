@@ -30,6 +30,7 @@ import { countsTowardTeamLateness, getLatenessOwner } from "@/lib/content-task-l
 import { HomeMotion } from "@/components/features/dashboard/home-motion";
 import { AiDigest } from "@/components/features/dashboard/ai-digest";
 import { formatCurrency } from "@/lib/currency-format";
+import { ClientAvatar } from "@/components/shared/client-avatar";
 
 type Feedback = {
   id: string;
@@ -83,13 +84,7 @@ function initials(name: string) {
 }
 
 function ClientMark({ name, logo, color }: { name: string; logo?: string | null; color?: string | null }) {
-  return logo ? (
-    <img src={logo} alt="" className="size-5 shrink-0 rounded-md object-cover ring-1 ring-border/60" />
-  ) : (
-    <span className="flex size-5 shrink-0 items-center justify-center rounded-md text-[8px] font-bold text-white" style={{ backgroundColor: color || "hsl(var(--primary))" }} aria-hidden="true">
-      {initials(name)}
-    </span>
-  );
+  return <ClientAvatar name={name} logo={logo} color={color} size={20} className="rounded-md" />;
 }
 
 function UserMark({ name, image, className = "size-5" }: { name: string; image?: string | null; className?: string }) {

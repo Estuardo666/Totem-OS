@@ -94,31 +94,30 @@ export async function sendNotification({
   }
 }
 
+async function getAdminIds(): Promise<string[]> {
+  const admins = await db.user.findMany({
+    where: { roleCode: "ADMIN" },
+    select: { id: true },
+  });
+  return admins.map((admin) => admin.id);
+}
+
+/** Avisa a todos a la vez; devuelve cuántos avisos se guardaron. */
+async function notifyUsers(userIds: string[], message: string, type: string, createdBy?: string): Promise<number> {
+  const results = await Promise.all(
+    userIds.map((userId) => sendNotification({ userId, message, type, createdBy }))
+  );
+  return results.filter((result) => result.success).length;
+}
+
 export async function notifyAdmins(
   message: string,
   type: string = "ADMIN_ALERT",
   createdBy?: string
 ): Promise<ApiResponse<{ count: number }>> {
   try {
-    const admins = await db.user.findMany({
-      where: { roleCode: "ADMIN" },
-      select: { id: true },
-    });
-
-    let successCount = 0;
-    for (const admin of admins) {
-      const result = await sendNotification({
-        userId: admin.id,
-        message,
-        type,
-        createdBy,
-      });
-      if (result.success) {
-        successCount++;
-      }
-    }
-
-    return { success: true, data: { count: successCount } };
+    const count = await notifyUsers(await getAdminIds(), message, type, createdBy);
+    return { success: true, data: { count } };
   } catch (error) {
     return {
       success: false,
@@ -137,27 +136,13 @@ export async function notifyAdminsWithPush(
   imageUrl?: string // Rich media: logo del cliente, preview de tarea, etc
 ): Promise<ApiResponse<{ inAppCount: number; pushSent: boolean }>> {
   try {
-    // 1. Enviar notificaciones in-app a todos los admins
-    const inAppResult = await notifyAdmins(message, type, createdBy);
-    const inAppCount = inAppResult.success ? inAppResult.data?.count ?? 0 : 0;
-
-    // 2. Enviar notificación PUSH a todos los admins
+    const adminIds = await getAdminIds();
     const { sendPushNotification } = await import("@/lib/system-push");
 
-    const admins = await db.user.findMany({
-      where: { roleCode: "ADMIN" },
-      select: { id: true },
-    });
-
-    const pushResult = await sendPushNotification({
-      title,
-      message,
-      userIds: admins.map((admin) => admin.id),
-      url,
-      imageUrl,
-    });
-
-    console.log(`Notificaciones enviadas: ${inAppCount} in-app, PUSH: ${pushResult.success ? "" : ""}${imageUrl ? " (con imagen)" : ""}`);
+    const [inAppCount, pushResult] = await Promise.all([
+      notifyUsers(adminIds, message, type, createdBy),
+      sendPushNotification({ title, message, userIds: adminIds, url, imageUrl }),
+    ]);
 
     return {
       success: true,

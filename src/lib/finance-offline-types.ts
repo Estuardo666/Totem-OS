@@ -19,7 +19,10 @@ export const FINANCE_OFFLINE_ROUTES = [
 export type OfflineClientOption = Pick<
   Client,
   "id" | "name" | "logo" | "monthlyRate"
->;
+> & {
+  /** Falta en las listas guardadas en el dispositivo por versiones anteriores. */
+  status?: string;
+};
 
 export type OfflineUserOption = Pick<User, "id" | "name" | "image">;
 

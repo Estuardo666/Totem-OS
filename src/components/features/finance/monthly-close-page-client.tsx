@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, Wand2 } from "lucide-react";
 import type { ClientMonthlyClosurePageData } from "@/actions/finance-actions";
 import { formatCurrency } from "@/lib/currency-format";
+import { matchesSearch } from "@/lib/client-search";
 
 type ClientMonthlyClosureListItem = ClientMonthlyClosurePageData["items"][number];
 import { closeMonthRecommended } from "@/actions/finance-actions";
@@ -12,7 +13,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { FinanceSectionNav } from "@/components/features/finance/finance-section-nav";
 import { MonthYearSelector } from "@/components/features/finance/month-year-selector";
 import { MonthlyCloseDialog, getClosureLabel } from "@/components/features/finance/monthly-close-dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ClientAvatar } from "@/components/shared/client-avatar";
+import { ClientSearchInput, NoClientMatches } from "@/components/shared/client-search-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,15 +22,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 interface MonthlyClosePageClientProps {
   data: ClientMonthlyClosurePageData;
   userRole?: string;
-}
-
-function getInitials(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
 }
 
 function getClosureTone(status: "FULL" | "PARTIAL" | "NONE") {
@@ -45,6 +38,7 @@ const isDone = (item: ClientMonthlyClosureListItem) => Boolean(item.closure) || 
 export function MonthlyClosePageClient({ data, userRole }: MonthlyClosePageClientProps) {
   const router = useRouter();
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const { toast } = useToast();
   const [isClosing, startClosing] = useTransition();
 
@@ -97,6 +91,7 @@ export function MonthlyClosePageClient({ data, userRole }: MonthlyClosePageClien
     () => [...data.items].sort((a, b) => Number(isDone(a)) - Number(isDone(b))),
     [data.items]
   );
+  const visibleItems = sortedItems.filter((item) => matchesSearch(item.clientName, query));
   const doneCount = stats.totalClients - stats.pending;
 
   const handleMonthChange = (month: number) => {
@@ -149,7 +144,11 @@ export function MonthlyClosePageClient({ data, userRole }: MonthlyClosePageClien
 
         <Card>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
+            <div className="px-5 pb-2 pt-5">
+              <ClientSearchInput value={query} onChange={setQuery} />
+            </div>
+            {visibleItems.length === 0 && query ? <NoClientMatches query={query} /> : null}
+            <div className={visibleItems.length === 0 && query ? "hidden" : "overflow-x-auto"}>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -162,17 +161,14 @@ export function MonthlyClosePageClient({ data, userRole }: MonthlyClosePageClien
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sortedItems.map((item) => {
+                  {visibleItems.map((item) => {
                     const reels = item.evidence.publishedReels + item.evidence.approvedReels;
                     const flyers = item.evidence.publishedFlyers + item.evidence.approvedFlyers;
                     return (
                       <TableRow key={item.clientId}>
                         <TableCell className="pl-5">
                           <div className="flex items-center gap-3">
-                            <Avatar className="h-8 w-8 border">
-                              <AvatarImage src={item.clientLogo ?? undefined} alt={item.clientName} />
-                              <AvatarFallback className="text-xs">{getInitials(item.clientName)}</AvatarFallback>
-                            </Avatar>
+                            <ClientAvatar name={item.clientName} logo={item.clientLogo} size="md" />
                             <div>
                               <p className="font-medium">{item.clientName}</p>
                               <p className="text-xs text-muted-foreground">Plan {formatCurrency(item.monthlyRate)}</p>

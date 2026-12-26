@@ -4,11 +4,11 @@ import { useEffect, useState, useMemo } from "react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { getContractFulfillment } from "@/actions/client-actions";
-import type { Client } from "@prisma/client";
+import type { ClientOption } from "@/actions/client-actions";
 
 interface MonthlyProgressProps {
   selectedClientId: string | null;
-  clients: Client[];
+  clients: ClientOption[];
 }
 
 export function MonthlyProgress({
