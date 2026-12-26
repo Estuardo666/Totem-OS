@@ -22,7 +22,14 @@ import {
   periodRange,
   shiftPeriod,
 } from "@/lib/finance-periods";
-import { firstBillingPeriod, periodsBetween } from "@/lib/finance-recurring";
+import { firstBillingPeriod, isDormantStatus, periodsBetween, RATE_FREEZE_REASON } from "@/lib/finance-recurring";
+import {
+  applyPauseBilling,
+  getPauseBillingPlan,
+  writePausedPeriods,
+  type PauseBillingPlan,
+} from "@/lib/client-pause-service";
+import { lockFinanceKey } from "@/lib/finance-locks";
 import type { ApiResponse } from "@/types";
 import type { Prisma, Client, Credential, ContentTask, BrandAsset, TaskMetrics } from "@prisma/client";
 
@@ -124,7 +131,7 @@ async function freezeRecurringPeriodsBeforeRateChange(
       month,
       type: "OVERRIDE_AMOUNT",
       overrideAmount: previousMonthlyRate,
-      reason: "Fee congelado por cambio de tarifa",
+      reason: RATE_FREEZE_REASON,
       notes: `Se preserva el fee previo de ${previousMonthlyRate} antes de cambiarlo a ${nextMonthlyRate}.`,
     })),
     skipDuplicates: true,
@@ -369,6 +376,22 @@ export async function createClient(
   }
 }
 
+/** Meses sin pago por decidir si el cliente pasa a `nextStatus`. Solo lee. */
+export async function getClientPauseBillingPlan(
+  clientId: string,
+  nextStatus: string
+): Promise<ApiResponse<PauseBillingPlan>> {
+  try {
+    await requireAdmin();
+    return { success: true, data: await getPauseBillingPlan(db, clientId, nextStatus) };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Error al revisar los meses sin pago",
+    };
+  }
+}
+
 /**
  * Server Action para actualizar un cliente
  * Valida con Zod, actualiza en Prisma y revalida la ruta
@@ -393,6 +416,7 @@ export async function updateClient(
       where: { id },
       select: {
         id: true,
+        status: true,
         monthlyRate: true,
       },
     });
@@ -403,10 +427,22 @@ export async function updateClient(
 
     // 2. Operación de DB
     const client = await db.$transaction(async (tx) => {
+      // Primero la pausa: los meses que exonera ya no se congelan con la tarifa anterior.
+      if (validatedData.status !== undefined) {
+        await lockFinanceKey(tx, `client-status:${id}`);
+        await applyPauseBilling(tx, {
+          clientId: id,
+          nextStatus: validatedData.status,
+          waivedPeriods: validatedData.waivedPeriods,
+        });
+      }
+
       if (
         validatedData.monthlyRate !== undefined &&
         validatedData.monthlyRate !== existingClient.monthlyRate
       ) {
+        // Solo si sigue en pausa: al reactivarlo, el mes en curso ya se decidió arriba.
+        if (isDormantStatus(validatedData.status ?? existingClient.status)) await writePausedPeriods(tx, id);
         await freezeRecurringPeriodsBeforeRateChange(tx, {
           clientId: id,
           previousMonthlyRate: existingClient.monthlyRate,

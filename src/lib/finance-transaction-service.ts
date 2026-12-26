@@ -3,6 +3,7 @@
 import { db } from "./db.ts";
 import { createTransactionSchema, updateTransactionSchema } from "../schemas/finance.ts";
 import { Prisma } from "@prisma/client";
+import { getPauseStarts } from "./client-pause-service.ts";
 import { getClientMonthlyClosureRows } from "./finance-monthly-close-service.ts";
 import { accrualDate, paidAtChange, resolvePaidAt } from "./finance-payment-state.ts";
 import {
@@ -23,6 +24,8 @@ import {
 } from "./finance-periods.ts";
 import {
   firstBillingPeriod,
+  isDormantStatus,
+  pausedPeriods,
   periodsBetween,
   recurringBalance,
   recurringCharge,
@@ -496,6 +499,7 @@ export async function getReceivablesFromDb(
         id: true,
         name: true,
         logo: true,
+        status: true,
         monthlyRate: true,
         paymentDay: true,
         billingStartDate: true,
@@ -513,7 +517,7 @@ export async function getReceivablesFromDb(
     ]);
     const recurringClientIdsArray = recurringClients.map((client) => client.id);
 
-    const [billingExceptions, closureRows] = await Promise.all([
+    const [billingExceptions, closureRows, pauseStarts] = await Promise.all([
       getBillingExceptions({
         clientIds: recurringClientIdsArray,
         maxYear: period.year,
@@ -523,13 +527,21 @@ export async function getReceivablesFromDb(
         maxYear: period.year,
         maxMonth: period.month,
       }),
+      getPauseStarts(db, recurringClients.filter((client) => isDormantStatus(client.status)).map((client) => client.id)),
     ]);
 
+    // Mientras dura una pausa, sus meses cuentan como exonerados.
     const exceptionsByClient = new Map(
-      recurringClientIdsArray.map((clientId) => [
-        clientId,
-        billingExceptions.filter((exception) => exception.clientId === clientId),
-      ])
+      recurringClientIdsArray.map((clientId) => {
+        const own = billingExceptions.filter((exception) => exception.clientId === clientId);
+        const closed = closureRows.filter((row) => row.clientId === clientId);
+        const paused = pausedPeriods({
+          pausedFrom: pauseStarts.get(clientId),
+          end: period,
+          decided: new Set([...own, ...closed].map(periodKey)),
+        }).map((month) => ({ ...month, clientId, type: "SKIP", overrideAmount: null }));
+        return [clientId, [...own, ...paused]] as const;
+      })
     );
     const closuresByClient = new Map(
       recurringClientIdsArray.map((clientId) => [

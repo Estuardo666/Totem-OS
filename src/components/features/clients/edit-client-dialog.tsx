@@ -10,7 +10,9 @@ import {
   updateClientSchema,
 } from "@/schemas/client";
 import type { Client } from "@prisma/client";
-import { updateClient } from "@/actions/client-actions";
+import { getClientPauseBillingPlan, updateClient } from "@/actions/client-actions";
+import type { PauseBillingPlan } from "@/lib/client-pause-service";
+import { ClientPauseBillingDialog } from "./client-pause-billing-dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { useRedirectOnAuthError } from "@/hooks";
 import { ShareReportButton } from "./share-report-button";
@@ -83,6 +85,7 @@ export function EditClientDialog({
   const [currentShareToken, setCurrentShareToken] = useState<string | null>(client.shareToken);
   const [logoUrl, setLogoUrl] = useState<string | null>((client as any).logo || null);
   const [isUploading, setIsUploading] = useState(false);
+  const [pauseChange, setPauseChange] = useState<{ data: UpdateClientFormInput; plan: PauseBillingPlan } | null>(null);
 
   const form = useForm<UpdateClientFormInput>({
     resolver: zodResolver(updateClientSchema),
@@ -133,8 +136,19 @@ export function EditClientDialog({
           ...data,
           logo: logoUrl,
         };
-        
+
+        // Pausar o reactivar pregunta antes qué pasa con los meses sin pago.
+        if (data.status && data.status !== client.status && !data.waivedPeriods) {
+          const plan = await getClientPauseBillingPlan(client.id, data.status);
+          if (plan.success && plan.data && plan.data.months.length > 0) {
+            setPauseChange({ data, plan: plan.data });
+            return;
+          }
+          if (!plan.success) throw new Error(plan.error);
+        }
+
         const result = await updateClient(client.id, clientData);
+        setPauseChange(null);
 
         if (result.success) {
           toast({
@@ -619,6 +633,15 @@ export function EditClientDialog({
             </div>
           </form>
         </Form>
+
+        <ClientPauseBillingDialog
+          plan={pauseChange?.plan ?? null}
+          nextStatus={pauseChange?.data.status}
+          clientName={client.name}
+          isPending={isPending}
+          onCancel={() => setPauseChange(null)}
+          onConfirm={(waivedPeriods) => pauseChange && void onSubmit({ ...pauseChange.data, waivedPeriods })}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -702,6 +702,13 @@ html.dark .finance-dashboard [class~="hover:bg-slate-50"]:hover {
     opacity: 0.8;
   }
 
+  /* En escritorio la app abre su propio panel (ui/picker-input.tsx). */
+  @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+    input:is([type="date"], [type="month"], [type="time"])::-webkit-calendar-picker-indicator {
+      display: none;
+    }
+  }
+
   /* Google Sans Font */
   .font-google-sans {
     font-family: var(--font-google-sans), sans-serif;
