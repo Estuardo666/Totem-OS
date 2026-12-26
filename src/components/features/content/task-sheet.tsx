@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClientSelect } from "@/components/shared/client-select";
+import { TaskCover } from "@/components/features/content/task-cover";
 import { TaskReviewTab } from "@/components/features/content/task-review-tab";
 
 const CONTENT_TASK_TYPES: readonly ContentTaskType[] = ["REEL", "FLYER", "STORY"];
@@ -201,6 +202,8 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
         // Preparar los datos con la fecha de entrega calculada
         const taskData = {
           ...parsedData,
+          // La portada de un reel se guarda aparte: aquí iría la copia de cuando se abrió la ficha.
+          ...(task?.type === "REEL" && { coverImageUrl: undefined }),
           dueDate: calculatedDueDate ?? parsedData.dueDate,
         };
 
@@ -227,7 +230,7 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
           if (!task) return;
           result = await updateTask(task.id, isAdmin ? taskData as UpdateContentTaskInput : {
             status: parsedData.status, postCopy: parsedData.postCopy, scriptUrl: parsedData.scriptUrl,
-            coverImageUrl: parsedData.coverImageUrl, audioBriefUrl: parsedData.audioBriefUrl,
+            coverImageUrl: taskData.coverImageUrl, audioBriefUrl: parsedData.audioBriefUrl,
           });
           if (result.success) {
             toast({
@@ -339,12 +342,13 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
 
             {/* Tab Detalles */}
             <TabsContent value="details" className="mt-3 space-y-5 sm:mt-4 sm:space-y-6">
+              {task?.type === "REEL" && <TaskCover key={task.id} task={task} actor={{ userId: session?.user?.id ?? "", role }} />}
               {!isAdmin && task && <fieldset disabled={!canEdit || isPending} className="space-y-4">
                 <p className="text-sm text-muted-foreground">{task.title} · {task.client.name}</p>
                 <label className="block space-y-2"><span>Texto de la pieza</span>
                   <textarea {...form.register("postCopy")} className="min-h-28 w-full rounded-lg border bg-background p-3" />
                 </label>
-                {(["scriptUrl", "coverImageUrl", "audioBriefUrl"] as const).map((name) => <label key={name} className="block space-y-2">
+                {(["scriptUrl", "coverImageUrl", "audioBriefUrl"] as const).filter((name) => name !== "coverImageUrl" || task.type !== "REEL").map((name) => <label key={name} className="block space-y-2">
                   <span>{name === "scriptUrl" ? "Guion" : name === "coverImageUrl" ? "Portada" : "Audio de referencia"}</span>
                   <Input {...form.register(name)} />
                 </label>)}

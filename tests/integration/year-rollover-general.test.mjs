@@ -199,8 +199,8 @@ rolloverTest("una publicación de enero conserva su fecha y solo cuenta en enero
   };
   assert.deepEqual(await view("2026-12-31 23:59:59"), [["nochevieja"], 1]);
   assert.deepEqual(await view("2027-01-01 00:00:00"), [["enero", "reyes"], 2]);
-  // La tarea atrasada de diciembre sigue visible en la sala de guerra.
-  assert.ok(ok(await getContentDashboardData()).warRoom.some((row) => row.title === "nochevieja"));
+  // La tarea atrasada de diciembre sigue en la cola de trabajo.
+  assert.ok(ok(await getContentDashboardData()).tasks.some((row) => row.title === "nochevieja"));
   assert.equal((await prisma.contentTask.findUnique({ where: { id: cuid("reyes") } })).scheduledAt.toISOString(), "2027-01-06T01:00:00.000Z");
 });
 

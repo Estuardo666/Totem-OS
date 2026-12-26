@@ -1,94 +1,73 @@
-import { auth } from "@/auth";
 import { redirect } from "next/navigation";
-import { getContentDashboardData } from "@/actions/dashboard-actions";
+import { auth } from "@/auth";
 import { getClientOptions } from "@/actions/client-actions";
-import { ProductionRadar } from "@/components/features/content/ProductionRadar";
-import { ClientHealthList } from "@/components/features/content/ClientHealthList";
-import { NextShootWidget } from "@/components/features/content/NextShootWidget";
-import { WarRoom } from "@/components/features/content/WarRoom";
-import { HybridCalendar } from "@/components/features/content/HybridCalendar";
-import { QuickActions } from "@/components/features/content/QuickActions";
+import { getContentDashboardData } from "@/actions/dashboard-actions";
+import { getCurrentMonthTaskSummary } from "@/actions/dashboard-task-actions";
 import { DashboardRefresh } from "@/components/features/content/dashboard-refresh";
-import { CurrentMonthTaskSummary } from "@/components/features/dashboard/current-month-task-summary";
-import { CardSkeleton } from "@/components/ui/skeletons-composite";
-import { Suspense } from "react";
-import { resolveRoleCode } from "@/lib/roles";
+import { FactoryDashboard } from "@/components/features/content/factory-dashboard";
+import { FactoryViewSwitch } from "@/components/features/content/factory-view-switch";
+import { QuickActions } from "@/components/features/content/QuickActions";
 import { AppPageHeader } from "@/components/shared/app-page-header";
+import { buildQueue, summarizeQueue } from "@/lib/content-factory";
+import { resolveRoleCode } from "@/lib/roles";
 
-export default async function ContentDashboardPage() {
-  const session = await auth();
-  const isAdmin = resolveRoleCode(session?.user) === "ADMIN";
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
+export default async function ContentDashboardPage({ searchParams }: { searchParams: SearchParams }) {
+  const [session, params] = await Promise.all([auth(), searchParams]);
   if (!session?.user?.id) {
     redirect("/sign-in");
   }
 
-  const [dashboardResult, clientsResult] = await Promise.all([
-    getContentDashboardData(),
+  const role = resolveRoleCode(session.user) ?? "USER";
+  const isAdmin = role === "ADMIN";
+  const [dashboard, clientsResult, summary] = await Promise.all([
+    getContentDashboardData({ view: single(params.vista), month: single(params.mes) }),
     getClientOptions(),
+    // Solo la vista general, la inicial de administración, muestra el avance del mes.
+    isAdmin && !["community", "editor"].includes(single(params.vista) ?? "") ? getCurrentMonthTaskSummary() : null,
   ]);
 
-  if (!dashboardResult.success || !dashboardResult.data) {
+  if (!dashboard.success || !dashboard.data) {
     return (
       <div className="min-h-screen bg-muted/30">
-        <div className="max-w-7xl mx-auto px-4 py-8">
-          <div className="rounded-2xl border bg-card p-8">
-            <p className="text-destructive text-center font-medium">
-              {dashboardResult.error || "Error al cargar los datos del dashboard"}
-            </p>
-          </div>
+        <AppPageHeader title="Content Factory" actions={<DashboardRefresh showStatus={false} />} />
+        <div className="mx-auto max-w-7xl px-4 py-6">
+          <p role="alert" className="rounded-2xl bg-card p-5 text-sm">
+            No se pudo cargar el dashboard. Actualiza la página para intentarlo de nuevo.
+            <span className="mt-1 block text-muted-foreground">{dashboard.error}</span>
+          </p>
         </div>
       </div>
     );
   }
 
-  const { radar, semaphore, nextShoots, warRoom, calendar } = dashboardResult.data;
+  const { data } = dashboard;
   const clients = clientsResult.success ? (clientsResult.data ?? []) : [];
 
   return (
     <div className="min-h-screen bg-muted/30">
-      {/* Header iOS-style con sticky */}
       <AppPageHeader
         title="Content Factory"
-        description="Vista general de producción y estado"
+        description={summarizeQueue(data.view, buildQueue(data.view, data.tasks, data.now), data.now)}
         actions={
           <>
-            <DashboardRefresh />
-              {isAdmin && <QuickActions clients={clients} />}
+            <FactoryViewSwitch view={data.view} available={data.availableViews} />
+            <DashboardRefresh showStatus={false} />
+            <QuickActions clients={clients} canCreate={isAdmin} />
           </>
         }
       />
-
-      {/* Contenido principal */}
-      <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-        {isAdmin && (
-          <Suspense fallback={<CardSkeleton />}>
-            <CurrentMonthTaskSummary />
-          </Suspense>
-        )}
-
-        {/* Radar de Producción */}
-        <ProductionRadar radar={radar} />
-
-        {/* Grid Principal */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
-          {/* Columna Izquierda: Calendario */}
-          <div className="lg:col-span-3">
-            <HybridCalendar shoots={calendar.shoots} tasks={calendar.tasks} />
-          </div>
-
-          {/* Columna Derecha: Stack vertical */}
-          <div className="space-y-6 lg:col-span-1">
-            <NextShootWidget shoots={nextShoots} />
-            <ClientHealthList
-              semaphore={semaphore}
-              clients={clients.map(({ id, logo, color }) => ({ id, logo, color }))}
-            />
-            <WarRoom warRoom={warRoom} />
-          </div>
-        </div>
-      </div>
+      {/* Al cambiar de vista la cola empieza de nuevo en su primer grupo con trabajo. */}
+      <FactoryDashboard
+        key={data.view}
+        data={data}
+        actor={{ userId: session.user.id, role }}
+        clients={clients.map(({ id, name, logo, color }) => ({ id, name, logo, color }))}
+        monthSummary={summary?.success ? summary.data ?? null : null}
+      />
     </div>
   );
 }
-

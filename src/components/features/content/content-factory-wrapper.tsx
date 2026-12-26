@@ -188,6 +188,15 @@ export function ContentFactoryWrapper({
     };
   }, []);
 
+  // Al cerrar la ficha, el enlace deja de apuntarla: recargar no la vuelve a abrir.
+  const clearLinkedTask = () => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("task")) return;
+    params.delete("task");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", query ? `${pathname}?${query}` : pathname);
+  };
+
   const handleStrategySaved = (strategy: ContentMonthlyStrategyRecord) => {
     setAllStrategies((current) => {
       const existingIndex = current.findIndex(
@@ -246,6 +255,8 @@ export function ContentFactoryWrapper({
             clients={activeClients.map(c => ({ id: c.id, name: c.name, logo: c.logo, color: c.color }))}
             isCompactView={isCompactView}
             onServerTasksSynced={setAllTasks}
+            linkedTaskId={searchParams.get("task")}
+            onLinkedTaskClosed={clearLinkedTask}
           />
         </TabsContent>
         

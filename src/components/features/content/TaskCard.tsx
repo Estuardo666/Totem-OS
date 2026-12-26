@@ -3,6 +3,7 @@
 import { useSession } from "next-auth/react";
 import { resolveRoleCode } from "@/lib/roles";
 import { canEditAssignedTask } from "@/lib/access-policy";
+import { isCoverPending } from "@/lib/content-cover";
 import { countsTowardTeamLateness } from "@/lib/content-task-lateness";
 
 import { format, isBefore, isThisYear, isToday, startOfDay } from "date-fns";
@@ -208,6 +209,9 @@ export function TaskCard({ task, index, onCardClick, onOptimisticStatusChange, i
                             ? "Aprobado"
                             : "Aprobado"}
                         </Badge>
+                      )}
+                      {(task.status === "APPROVED" || task.status === "CLIENT_APPROVED") && isCoverPending(task) && (
+                        <span className="rounded-sm bg-amber-500/15 px-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">Falta portada</span>
                       )}
                       {task.client.brandAssets && task.client.brandAssets.length > 0 && (
                         <div

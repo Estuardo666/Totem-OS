@@ -11,6 +11,11 @@ export function countsTowardTeamLateness(status: string) {
   return status !== "PUBLISHED" && !WAITING_ON_CLIENT_STATUSES.has(status);
 }
 
+/** ¿El siguiente paso en este estado es de la Community Manager? */
+export function isCommunityStage(status: string) {
+  return COMMUNITY_OWNED_STATUSES.has(status);
+}
+
 /** Responsable del atraso según el estado; cae al otro asignado si falta. */
 export function getLatenessOwner<T>(task: {
   status: string;

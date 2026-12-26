@@ -3,6 +3,7 @@
 import { publishContentRefresh } from "@/lib/content-events";
 import { requireActor, requireAdmin, requireClientAccess, requireTaskAccess } from "@/lib/server-access";
 import { taskScope } from "@/lib/access-policy";
+import { canEditCover } from "@/lib/content-cover";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { pusherServer } from "@/lib/pusher";
@@ -12,6 +13,7 @@ import type { ApiResponse } from "@/types";
 import type { ContentTask, Prisma, TaskMetrics } from "@prisma/client";
 import { notifyAdminsWithPush, sendNotification } from "@/lib/system-notifications";
 import { runAfterResponse } from "@/lib/after-response";
+import { z } from "zod";
 import { auth } from "@/auth";
 
 /**
@@ -350,6 +352,66 @@ export async function getTasks(
       error:
         error instanceof Error ? error.message : "Error al obtener tareas",
     };
+  }
+}
+
+const coverChangeSchema = z.union([
+  z.object({ image: z.string().url().max(2048).refine((url) => url.startsWith("https://"), "El enlace debe empezar por https://").nullable() }).strict(),
+  z.object({ ready: z.boolean() }).strict(),
+]);
+
+export type CoverChange = z.input<typeof coverChangeSchema>;
+export type CoverState = Pick<ContentTask, "coverImageUrl" | "coverReadyAt">;
+
+/** Guarda la imagen de portada, o la marca como hecha sin subirla. Quitar la imagen la deja pendiente. */
+export async function updateTaskCover(taskId: string, change: CoverChange): Promise<ApiResponse<CoverState>> {
+  try {
+    const actor = await requireTaskAccess(taskId);
+    const parsed = coverChangeSchema.safeParse(change);
+    if (!parsed.success) return { success: false, error: "La imagen de portada no es válida" };
+    const task = await db.contentTask.findUniqueOrThrow({
+      where: { id: taskId },
+      select: { assignedEditorId: true, assignedCommunityId: true },
+    });
+    if (!canEditCover(actor, task)) return { success: false, error: "No tienes permiso para cambiar esta portada" };
+
+    const cover = await db.contentTask.update({
+      where: { id: taskId },
+      data: "image" in parsed.data
+        ? { coverImageUrl: parsed.data.image, coverReadyAt: null }
+        : { coverReadyAt: parsed.data.ready ? new Date() : null },
+      select: { coverImageUrl: true, coverReadyAt: true },
+    });
+    revalidateTaskViews();
+    await runAfterResponse("portada", refreshOpenBoards);
+    return { success: true, data: cover };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "Error al guardar la portada" };
+  }
+}
+
+/** Una sola tarea con los datos que necesita su ficha, para abrirla fuera del tablero. */
+export async function getTaskDetail(taskId: string): Promise<ApiResponse<ContentTaskWithClient>> {
+  try {
+    const actor = await requireTaskAccess(taskId);
+    const person = { select: { id: true, name: true, image: true } } as const;
+    const task = await db.contentTask.findUnique({
+      where: { id: taskId },
+      include: {
+        client: {
+          select: {
+            id: true, name: true, logo: true, color: true, status: true, editorId: true, communityId: true,
+            brandAssets: { select: { id: true, name: true, url: true, fileType: true } },
+          },
+        },
+        assignedEditor: person,
+        assignedCommunity: person,
+      },
+    });
+    if (!task) return { success: false, error: "Tarea no disponible" };
+    return { success: true, data: { ...task, reviewToken: actor.role === "ADMIN" ? task.reviewToken : null } };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "Error al abrir la tarea" };
   }
 }
 
@@ -1637,7 +1699,7 @@ export async function duplicateTask(id: string): Promise<ApiResponse<ContentTask
         postCopy: originalTask.postCopy,
         scriptUrl: originalTask.scriptUrl,
         audioBriefUrl: originalTask.audioBriefUrl,
-        coverImageUrl: originalTask.coverImageUrl,
+        // La portada no se copia: el reel nuevo nace con la suya pendiente.
         clientId: originalTask.clientId,
         assignedEditorId: originalTask.assignedEditorId,
         assignedCommunityId: originalTask.assignedCommunityId,

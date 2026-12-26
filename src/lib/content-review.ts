@@ -258,6 +258,15 @@ export const countPendingReviewEntries = (raw?: string | null): number =>
     0
   );
 
+/** Texto del comentario sin resolver más reciente, para mostrarlo en las colas de trabajo. */
+export const getLatestPendingReviewMessage = (raw?: string | null): string | null => {
+  const pending = parseTaskReviewData(raw)
+    .comments.flatMap((comment) => [comment, ...comment.replies])
+    .filter((entry) => !entry.resolved && entry.message.trim());
+  if (pending.length === 0) return null;
+  return pending.reduce((latest, entry) => (entry.createdAt >= latest.createdAt ? entry : latest)).message.trim();
+};
+
 export const getLatestReviewEntry = (raw?: string | null): TaskReviewReply | null => {
   const comments = parseTaskReviewData(raw).comments;
   let latestEntry: TaskReviewReply | null = null;
