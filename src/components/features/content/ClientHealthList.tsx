@@ -78,7 +78,7 @@ export function ClientHealthList({ semaphore, clients = [] }: ClientHealthListPr
                   <ClientAvatar name={item.clientName} logo={client?.logo} color={client?.color} />
                   <span className="truncate">{item.clientName}</span>
                 </span>
-                <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${statusConfig.bgColor} border border-border/50`}>
+                <div className={`flex items-center gap-2 px-3 py-1 rounded-sm ${statusConfig.bgColor} border border-border/50`}>
                   <div className={`w-2 h-2 rounded-full ${statusConfig.dotColor}`} />
                   <span className={`text-xs font-medium ${statusConfig.textColor}`}>
                     {statusConfig.label}

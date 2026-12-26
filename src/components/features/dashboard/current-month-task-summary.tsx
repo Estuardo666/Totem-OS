@@ -24,10 +24,10 @@ export async function CurrentMonthTaskSummary() {
           </div>
           <div className="text-4xl font-bold text-sky-600">{summary.totalTasks}</div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium text-muted-foreground">
-            <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-700 border border-sky-100">
+            <span className="rounded-sm bg-sky-50 px-2.5 py-1 text-sky-700 border border-sky-100">
               REELS: {summary.reelsCount}
             </span>
-            <span className="rounded-full bg-violet-50 px-2.5 py-1 text-violet-700 border border-violet-100">
+            <span className="rounded-sm bg-violet-50 px-2.5 py-1 text-violet-700 border border-violet-100">
               FLYER: {summary.flyerCount}
             </span>
           </div>
@@ -40,13 +40,13 @@ export async function CurrentMonthTaskSummary() {
           </div>
           <div className="text-4xl font-bold text-emerald-600">{summary.publishedTasks}</div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium text-muted-foreground">
-            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700 border border-emerald-100">
+            <span className="rounded-sm bg-emerald-50 px-2.5 py-1 text-emerald-700 border border-emerald-100">
               REELS: {summary.publishedReelsCount}
             </span>
-            <span className="rounded-full bg-lime-50 px-2.5 py-1 text-lime-700 border border-lime-100">
+            <span className="rounded-sm bg-lime-50 px-2.5 py-1 text-lime-700 border border-lime-100">
               FLYERS: {summary.publishedFlyerCount}
             </span>
-            <span className="rounded-full bg-teal-50 px-2.5 py-1 text-teal-700 border border-teal-100">
+            <span className="rounded-sm bg-teal-50 px-2.5 py-1 text-teal-700 border border-teal-100">
               STORIES: {summary.publishedStoryCount}
             </span>
           </div>

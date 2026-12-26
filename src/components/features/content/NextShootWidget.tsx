@@ -110,7 +110,7 @@ export function NextShootWidget({ shoots }: NextShootWidgetProps) {
               >
                 {/* Cliente */}
                 <div className="flex items-center gap-3">
-                  <ClientAvatar {...shoot.client} size={44} className="rounded-md" />
+                  <ClientAvatar {...shoot.client} size={44} />
                   <div className="min-w-0">
                     <p className="truncate text-xs text-muted-foreground">{shoot.client.name}</p>
                     <h3 className="truncate text-base font-semibold">{shoot.title}</h3>
@@ -138,7 +138,7 @@ export function NextShootWidget({ shoots }: NextShootWidgetProps) {
                         </Avatar>
                       ))}
                       {shoot.crew.length > 4 && (
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-medium ring-2 ring-popover">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-avatar bg-muted text-xs font-medium ring-2 ring-popover">
                           +{shoot.crew.length - 4}
                         </span>
                       )}

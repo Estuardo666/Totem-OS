@@ -153,7 +153,7 @@ export function AiDigest({ showFinance }: { showFinance: boolean }) {
                 <ol className="mt-2 space-y-1.5">
                   {digest.acciones.map((a, i) => (
                     <li key={i} className="flex gap-2.5 text-sm">
-                      <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-background text-[10px] font-semibold tabular-nums text-muted-foreground ring-1 ring-border">{i + 1}</span>
+                      <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-avatar bg-background text-[10px] font-semibold tabular-nums text-muted-foreground ring-1 ring-border">{i + 1}</span>
                       <span>{a}</span>
                     </li>
                   ))}

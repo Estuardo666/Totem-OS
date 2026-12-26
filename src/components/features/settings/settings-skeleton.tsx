@@ -47,7 +47,7 @@ export function SettingsSkeleton() {
                       <Skeleton className="h-3 w-36" />
                     </div>
                   </div>
-                  <Skeleton className="h-6 w-11 rounded-full" />
+                  <Skeleton className="h-6 w-11 rounded-switch" />
                 </div>
                 <div className="px-4 py-3 space-y-3">
                   <div className="flex items-center gap-3">
@@ -85,7 +85,7 @@ export function SettingsSkeleton() {
                       <Skeleton className="h-3 w-44" />
                     </div>
                   </div>
-                  <Skeleton className="h-6 w-11 rounded-full" />
+                  <Skeleton className="h-6 w-11 rounded-switch" />
                 </div>
               </div>
             </div>

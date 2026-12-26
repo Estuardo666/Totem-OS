@@ -242,7 +242,7 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
               variant="outline"
               onClick={handleParse}
               disabled={isPending}
-              className="w-full border-2 border-border rounded-full h-11 font-medium hover:bg-primary/[0.1] hover:border-border/60"
+              className="w-full border-2 border-border h-11 font-medium hover:bg-primary/[0.1] hover:border-border/60"
             >
               Analizar texto
             </Button>
@@ -250,7 +250,7 @@ export function BulkTaskCreator({ clients, variant = "card", showHeader = true, 
               type="button" 
               onClick={handleCreate} 
               disabled={!hasRows || isPending} 
-              className="w-full rounded-full h-11 font-medium bg-primary text-primary-foreground hover:bg-primary/85 shadow-md transition-all"
+              className="w-full h-11 font-medium bg-primary text-primary-foreground hover:bg-primary/85 shadow-md transition-all"
             >
               {isPending ? "Creando..." : `Crear ${validRows.length}`}
             </Button>

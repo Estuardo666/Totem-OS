@@ -72,7 +72,7 @@ function showInAppNotification(title: string, body: string) {
     <div style="
       position: fixed; top: 20px; right: 20px; left: 20px; max-width: 400px;
       margin: 0 auto; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white; padding: 16px 20px; border-radius: 12px;
+      color: white; padding: 16px 20px; border-radius: var(--radius-xl);
       box-shadow: 0 10px 40px rgba(0,0,0,0.3); z-index: 999999;
       animation: wpSlideDown 0.3s ease-out; cursor: pointer;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -82,12 +82,12 @@ function showInAppNotification(title: string, body: string) {
         @keyframes wpSlideUp { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-100%); opacity: 0; } }
       </style>
       <div style="display: flex; align-items: flex-start; gap: 12px;">
-        <div style="width:40px;height:40px;background:rgba(255,255,255,0.2);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;"></div>
+        <div style="width:40px;height:40px;background:rgba(255,255,255,0.2);border-radius:var(--radius-control-sm);display:flex;align-items:center;justify-content:center;flex-shrink:0;"></div>
         <div style="flex:1;min-width:0;">
           <div data-notification-title style="font-weight:600;font-size:15px;margin-bottom:4px;"></div>
           <div data-notification-body style="font-size:14px;opacity:0.9;line-height:1.4;"></div>
         </div>
-        <button style="background:rgba(255,255,255,0.2);border:none;color:white;width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;" onclick="this.closest('#webpush-inapp-notification').remove()" aria-label="Cerrar">×</button>
+        <button style="background:rgba(255,255,255,0.2);border:none;color:white;width:24px;height:24px;border-radius:var(--radius-xs);cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;" onclick="this.closest('#webpush-inapp-notification').remove()" aria-label="Cerrar">×</button>
       </div>
     </div>
   `;
@@ -406,7 +406,7 @@ export function WebPushProvider({ children }: { children: React.ReactNode }) {
                   display: "flex",
                   alignItems: "center",
                   gap: "12px",
-                  borderRadius: "12px",
+                  borderRadius: "var(--radius-xl)",
                   border: "1px solid hsl(var(--border))",
                   background: "hsl(var(--background) / 0.95)",
                   padding: "12px 16px",

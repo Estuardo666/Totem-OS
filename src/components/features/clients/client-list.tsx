@@ -237,7 +237,7 @@ function ClientAvatar({ client, size }: { client: ClientRow; size: "md" | "sm" }
       alt=""
       fallback={client.name.charAt(0).toUpperCase()}
       size={size === "md" ? 48 : 36}
-      className={cn(size === "md" ? "rounded-lg" : "rounded-md", dormant && "grayscale")}
+      className={cn(dormant && "grayscale")}
       fallbackStyle={{ backgroundColor: hexToRgba(color, 0.14), color }}
     />
   );

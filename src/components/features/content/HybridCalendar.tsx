@@ -75,15 +75,15 @@ const getInitials = (text: string) =>
     .slice(0, 2);
 
 const renderClientChip = (name: string, logo?: string | null) => (
-  <div className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-sm text-foreground">
+  <div className="inline-flex items-center gap-2 rounded-control-sm bg-muted px-3 py-1 text-sm text-foreground">
     <ClientAvatar name={name} logo={logo} size="md" />
     <span className="font-medium">{name}</span>
   </div>
 );
 
 const renderUserChip = (name: string, image?: string | null, label?: string) => (
-  <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-sm text-foreground bg-card">
-    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted overflow-hidden text-xs font-semibold">
+  <div className="inline-flex items-center gap-2 rounded-control-sm border border-border px-3 py-1 text-sm text-foreground bg-card">
+    <span className="flex h-8 w-8 items-center justify-center rounded-avatar bg-muted overflow-hidden text-xs font-semibold">
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt={name} className="h-full w-full object-cover" />
@@ -104,7 +104,7 @@ const renderTaskBadges = (task: HybridCalendarProps["tasks"][number]) => {
   const priority = task.priority || undefined;
 
   const pill = (label: string, color: string) => (
-    <span className={`px-3 py-1 rounded-full text-xs font-semibold ${color} bg-opacity-15`}>{label}</span>
+    <span className={`px-3 py-1 rounded-sm text-xs font-semibold ${color} bg-opacity-15`}>{label}</span>
   );
 
   return (
@@ -226,7 +226,7 @@ export function HybridCalendar({ shoots, tasks }: HybridCalendarProps) {
                 variant={filter === option.key ? "default" : "outline"}
                 size="sm"
                 onClick={() => setFilter(option.key)}
-                className="px-4 rounded-full"
+                className="px-4"
               >
                 {option.label}
               </Button>
@@ -334,7 +334,7 @@ export function HybridCalendar({ shoots, tasks }: HybridCalendarProps) {
               <div className="flex flex-wrap gap-2 items-center text-sm">
                 {renderClientChip(selectedShoot.client.name, selectedShoot.client.logo)}
                 {selectedShoot.status && (
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
+                  <span className="px-3 py-1 rounded-sm text-xs font-semibold bg-amber-100 text-amber-700">
                     {selectedShoot.status}
                   </span>
                 )}
@@ -394,7 +394,7 @@ export function HybridCalendar({ shoots, tasks }: HybridCalendarProps) {
                   <div className="flex flex-wrap gap-2">
                     {selectedShoot.crew.map((member) => (
                       <div key={member.id} className="rounded-xl px-3 py-2 flex items-center gap-2 bg-card">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted overflow-hidden text-xs font-semibold">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-avatar bg-muted overflow-hidden text-xs font-semibold">
                           {member.image ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={member.image} alt={member.name} className="h-full w-full object-cover" />

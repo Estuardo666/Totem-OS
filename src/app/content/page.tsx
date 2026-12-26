@@ -28,7 +28,7 @@ async function BulkTaskDialogServer({ clientsPromise, shouldOpenBulkDialog }: { 
       label="Crear en lote"
       buttonVariant="outline"
       buttonSize="sm"
-      className="rounded-full border-primary text-primary px-2 sm:px-4"
+      className="border-primary text-primary px-2 sm:px-4"
     />
   );
 }
@@ -100,7 +100,7 @@ export default async function ContentPage({
         maxWidth="max-w-none"
         actions={
           <>
-            <Button asChild variant="outline" size="sm" className="rounded-full px-2 sm:px-4">
+            <Button asChild variant="outline" size="sm" className="px-2 sm:px-4">
                 <Link href="/content/shoots">
                   <Video className="h-3.5 w-3.5 sm:mr-1.5" />
                   <span className="hidden sm:inline">Plan de Rodaje</span>
@@ -108,10 +108,10 @@ export default async function ContentPage({
                 </Link>
               </Button>
               {/* BulkTaskDialog streams in after the client list resolves */}
-              {isAdmin && <Suspense fallback={<div className="h-8 w-24 rounded-full bg-muted/50 animate-pulse sm:w-28" />}>
+              {isAdmin && <Suspense fallback={<div className="h-8 w-24 rounded-control bg-muted/50 animate-pulse sm:w-28" />}>
                 <BulkTaskDialogServer clientsPromise={clientsPromise} shouldOpenBulkDialog={shouldOpenBulkDialog} />
               </Suspense>}
-              {isAdmin && <Button asChild size="sm" className="rounded-full px-2 sm:px-4">
+              {isAdmin && <Button asChild size="sm" className="px-2 sm:px-4">
                 <Link href="/content/new">
                   <Plus className="h-3.5 w-3.5 sm:mr-1.5" />
                   <span className="hidden sm:inline">Nueva Tarea</span>

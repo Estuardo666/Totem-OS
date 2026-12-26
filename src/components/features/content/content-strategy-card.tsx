@@ -194,13 +194,12 @@ export function ContentStrategyCard({
                   }))
                 }
                 disabled={!draft.prepared || isPending}
-                className="h-9 rounded-full md:w-[190px]"
+                className="h-9 md:w-[190px]"
               />
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="rounded-full"
                 disabled={!draft.prepared || !draft.sentAt || isPending}
                 onClick={() =>
                   setDraft((current) => ({
@@ -244,7 +243,6 @@ export function ContentStrategyCard({
         <div className="flex justify-end">
           <Button
             type="button"
-            className="rounded-full"
             disabled={!hasChanges || isPending}
             onClick={handleSave}
           >

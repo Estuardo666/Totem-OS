@@ -45,7 +45,7 @@ export function MonthlySummaryHeroFocus({ summary }: MonthlySummaryHeroFocusProp
     <div className={`rounded-lg border p-4 ${styles.wrapper}`}>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="space-y-2">
-          <div className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${styles.badge}`}>
+          <div className={`inline-flex items-center gap-2 rounded-sm px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${styles.badge}`}>
             <Icon className="h-3.5 w-3.5" />
             Foco del período
           </div>

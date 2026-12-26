@@ -34,11 +34,11 @@ const DESKTOP = "(min-width: 769px) and (hover: hover) and (pointer: fine)";
 const PANEL_LABEL: Record<PickerType, string> = { date: "Elegir fecha", month: "Elegir mes", time: "Elegir hora" };
 
 const cell =
-  "inline-flex items-center justify-center rounded-full text-sm tabular-nums outline-none hover:bg-primary/[0.1] focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-30";
+  "inline-flex items-center justify-center rounded-control-sm text-sm tabular-nums outline-none hover:bg-primary/[0.1] focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-30";
 const cellSelected = "bg-primary font-semibold text-primary-foreground hover:bg-primary";
 const cellToday = "bg-primary/[0.08] font-semibold";
 const footerButton =
-  "rounded-full px-3 py-1.5 text-sm font-medium outline-none hover:bg-primary/[0.1] focus-visible:ring-2 focus-visible:ring-primary/40";
+  "rounded-control-sm px-3 py-1.5 text-sm font-medium outline-none hover:bg-primary/[0.1] focus-visible:ring-2 focus-visible:ring-primary/40";
 
 /**
  * Campo de fecha, mes u hora. El campo sigue siendo el nativo: se puede escribir

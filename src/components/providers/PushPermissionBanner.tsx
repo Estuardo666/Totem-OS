@@ -57,7 +57,7 @@ export function PushPermissionBanner({ onEnable }: PushPermissionBannerProps) {
     display: "flex",
     alignItems: "center",
     gap: "12px",
-    borderRadius: "12px",
+    borderRadius: "var(--radius-xl)",
     border: "1px solid hsl(var(--border))",
     background: "hsl(var(--background) / 0.95)",
     padding: "12px 16px",
@@ -75,7 +75,7 @@ export function PushPermissionBanner({ onEnable }: PushPermissionBannerProps) {
           </p>
           <button
             onClick={handleDismiss}
-            style={{ background: "none", border: "1px solid hsl(var(--border))", borderRadius: "6px", padding: "4px 12px", cursor: "pointer", fontSize: "12px", color: "hsl(var(--foreground))", touchAction: "auto" }}
+            style={{ background: "none", border: "1px solid hsl(var(--border))", borderRadius: "var(--radius-control-sm)", padding: "4px 12px", cursor: "pointer", fontSize: "12px", color: "hsl(var(--foreground))", touchAction: "auto" }}
           >
             Cerrar
           </button>
@@ -87,7 +87,7 @@ export function PushPermissionBanner({ onEnable }: PushPermissionBannerProps) {
   return (
     <div style={wrapperStyle}>
       <div style={cardStyle}>
-        <div style={{ width: "36px", height: "36px", borderRadius: "8px", background: "hsl(var(--primary) / 0.1)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "18px" }}>
+        <div style={{ width: "36px", height: "36px", borderRadius: "var(--radius-control-sm)", background: "hsl(var(--primary) / 0.1)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "18px" }}>
           
         </div>
         <p style={{ flex: 1, fontSize: "14px", color: "hsl(var(--foreground))", lineHeight: 1.4 }}>
@@ -97,7 +97,7 @@ export function PushPermissionBanner({ onEnable }: PushPermissionBannerProps) {
           <button
             onClick={handleEnable}
             disabled={loading}
-            style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))", border: "none", borderRadius: "6px", padding: "8px 16px", cursor: loading ? "wait" : "pointer", fontSize: "13px", fontWeight: 500, touchAction: "auto", whiteSpace: "nowrap" }}
+            style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))", border: "none", borderRadius: "var(--radius-control-sm)", padding: "8px 16px", cursor: loading ? "wait" : "pointer", fontSize: "13px", fontWeight: 500, touchAction: "auto", whiteSpace: "nowrap" }}
           >
             {loading ? "Activando…" : "Activar"}
           </button>

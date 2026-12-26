@@ -790,10 +790,7 @@ export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompac
                         columnTasks.map((task) => (
                           <div key={task.id}>
                             {/* Versión simplificada sin Draggable para estado no montado */}
-                            <Card className="border-l-2 md:border-l-4 cursor-pointer transition-all max-w-full overflow-hidden"
-                              style={{
-                                borderLeftColor: `${task.client.color || "#000000"}80`,
-                              }}
+                            <Card className="max-w-full cursor-pointer overflow-hidden rounded-lg bg-popover shadow-[0_1px_2px_rgba(16,16,20,0.06)]"
                               onClick={() => {
                                 setSelectedTask(task);
                                 setIsSheetOpen(true);

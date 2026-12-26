@@ -72,13 +72,13 @@ const BAND_STYLE: Record<HealthBand, { text: string; bg: string; bar: string; la
 };
 
 function Delta({ pct, neutral }: { pct: number | null; neutral?: boolean }) {
-  if (pct === null) return <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">nuevo</span>;
+  if (pct === null) return <span className="inline-flex items-center rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">nuevo</span>;
   const up = pct >= 0;
   const tone = neutral ? "bg-muted text-muted-foreground" : up ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-600 dark:text-red-400";
   const Icon = up ? ArrowUpRight : ArrowDownRight;
   const value = Math.abs(pct) >= 1000 ? `${Math.round(pct / 100) / 10}k` : Math.round(pct);
   return (
-    <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${tone}`}>
+    <span className={`inline-flex items-center gap-0.5 rounded-sm px-1.5 py-0.5 text-xs font-semibold tabular-nums ${tone}`}>
       <Icon className="size-3" aria-hidden />
       {up ? "+" : "−"}
       {String(value).replace("-", "")}%
@@ -110,7 +110,7 @@ function HealthMeter({ score, label }: { score: number | null; label: string }) 
         <div className={`h-full rounded-full ${s.bar}`} style={{ width: `${Math.max(score ?? 0, 4)}%` }} />
       </div>
       <span className={`text-sm font-semibold tabular-nums ${s.text}`}>{score ?? "—"}</span>
-      <span className={`hidden rounded-full px-2 py-0.5 text-xs font-medium xl:inline ${s.bg} ${s.text}`}>{label || s.label}</span>
+      <span className={`hidden rounded-sm px-2 py-0.5 text-xs font-medium xl:inline ${s.bg} ${s.text}`}>{label || s.label}</span>
     </div>
   );
 }
@@ -311,7 +311,7 @@ export function AgencyAnalyticsPanel({ initial }: AgencyAnalyticsPanelProps) {
                   <tr key={client.clientId} className="group transition-colors hover:bg-primary/[0.1]">
                     <td className="sticky left-0 z-10 bg-card py-3 pl-5 pr-3 transition-colors group-hover:bg-primary/[0.1]">
                       <Link href={`/clients/${client.clientId}`} className="flex min-w-[200px] items-center gap-3">
-                        <ClientAvatar name={client.name} logo={client.logo} size="md" className="rounded-lg" />
+                        <ClientAvatar name={client.name} logo={client.logo} size="md" />
                         <span className="min-w-0">
                           <span className="block max-w-[240px] truncate font-medium group-hover:underline">{client.name}</span>
                           <span className="mt-1 block"><Networks c={client.connections} /></span>
@@ -344,7 +344,7 @@ export function AgencyAnalyticsPanel({ initial }: AgencyAnalyticsPanelProps) {
             {rows.map((client) => (
               <li key={client.clientId}>
                 <Link href={`/clients/${client.clientId}`} className="flex items-center gap-3 px-5 py-3.5 active:bg-muted/40">
-                  <ClientAvatar name={client.name} logo={client.logo} size="md" className="rounded-lg" />
+                  <ClientAvatar name={client.name} logo={client.logo} size="md" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{client.name}</span>
                     <span className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">

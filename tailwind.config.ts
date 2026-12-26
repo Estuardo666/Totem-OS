@@ -74,21 +74,32 @@ const config: Config = {
           800: "hsl(23, 1%, 11%)", // Dark input background — warm neutral
         },
       },
-      // Radios concéntricos (estilo macOS/iOS 26). Controles = píldora (rounded-full).
-      //   3xl 28 → modales y hojas
-      //   2xl 24 → contenedores: tarjetas, paneles, sidebar
-      //   xl 16  → secciones dentro de un contenedor
-      //   md/lg 12 → elementos dentro de una sección (filas, tarjetas kanban, baldosas)
-      //   sm 8   → chips y badges
+      // Radios concéntricos con esquinas squircle. Los valores viven en globals.css
+      // ("Squircle"): cada token tiene un radio redondo y otro para corner-shape.
+      //   3xl → modales y hojas
+      //   2xl → contenedores: tarjetas, paneles, sidebar, menús
+      //   xl  → secciones dentro de un contenedor
+      //   md/lg → elementos dentro de una sección (filas, tarjetas kanban, baldosas)
+      //   sm  → chips y badges · xs → casillas y botones de 16–20px
+      //   control → botones, campos, buscadores, selects, ítems del sidebar
+      //   control-sm → controles de 32px o menos y segmentos dentro de una pista
+      //   avatar → fotos, iniciales e iconos de estado (en %, sirve a cualquier tamaño)
+      // rounded-full queda solo para puntos, barras de progreso, muestras de color y halos.
       // Regla: radio interior ≈ radio exterior − margen que los separa.
       borderRadius: {
-        sm: "0.5rem",
-        DEFAULT: "0.5rem",
-        md: "0.75rem",
-        lg: "0.75rem",
-        xl: "1rem",
-        "2xl": "1.5rem",
-        "3xl": "1.75rem",
+        xs: "var(--radius-xs)",
+        sm: "var(--radius-sm)",
+        DEFAULT: "var(--radius-sm)",
+        md: "var(--radius-lg)",
+        lg: "var(--radius-lg)",
+        xl: "var(--radius-xl)",
+        "2xl": "var(--radius-2xl)",
+        "3xl": "var(--radius-3xl)",
+        control: "var(--radius-control)",
+        "control-sm": "var(--radius-control-sm)",
+        avatar: "var(--radius-avatar)",
+        switch: "var(--radius-switch)",
+        "switch-thumb": "var(--radius-switch-thumb)",
       },
       // Clases personalizadas para scrollbar (esencial para Trello Mobile)
       keyframes: {

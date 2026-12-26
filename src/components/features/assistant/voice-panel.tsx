@@ -116,7 +116,7 @@ export function VoicePanel() {
           disabled={status === "connecting"}
           aria-label={active ? "Terminar conversación" : "Empezar a hablar"}
           className={cn(
-            "relative flex h-16 w-16 items-center justify-center rounded-full text-white shadow-lg transition",
+            "relative flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg transition",
             active ? "bg-gradient-to-br from-rose-500 to-red-600" : "bg-gradient-to-br from-violet-500 to-indigo-600",
             status === "listening" && "ring-4 ring-violet-400/40",
             status === "speaking" && "animate-pulse"

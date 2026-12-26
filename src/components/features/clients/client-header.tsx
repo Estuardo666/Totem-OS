@@ -77,14 +77,12 @@ export function ClientHeader({ client, users, isAdmin = false, canEditClient = f
     >
       <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-4 md:gap-5">
-          {/* Radio concéntrico: contenedor 24px − margen → 16px */}
           <OptimizedAvatar
             src={client.logo}
             alt=""
             fallback={client.name.charAt(0).toUpperCase()}
             size={72}
             priority
-            className="rounded-xl"
             fallbackStyle={{ backgroundColor: hexToRgba(accent, 0.16), color: accent }}
           />
 

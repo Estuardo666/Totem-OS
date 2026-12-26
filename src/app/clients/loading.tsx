@@ -10,8 +10,8 @@ export default function ClientsLoading() {
       </div>
       <div className="mx-auto max-w-7xl px-4 pb-6 pt-4">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row">
-          <Skeleton className="h-10 rounded-full sm:w-72" />
-          <Skeleton className="h-10 rounded-full sm:w-96" />
+          <Skeleton className="h-10 rounded-control sm:w-72" />
+          <Skeleton className="h-10 rounded-control sm:w-96" />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (

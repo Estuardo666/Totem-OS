@@ -87,7 +87,7 @@ export default async function FacturacionDashboardPage() {
                     ${kpi.monto.toFixed(2)}
                   </p>
                 </div>
-                <div className={`rounded-full p-3 ${kpi.bgColor}`}>
+                <div className={`rounded-control p-3 ${kpi.bgColor}`}>
                   <kpi.icon className={`h-5 w-5 ${kpi.color}`} />
                 </div>
               </div>

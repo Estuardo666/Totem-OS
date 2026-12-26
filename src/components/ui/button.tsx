@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-medium ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -27,9 +27,9 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-10 px-5 py-2",
-        sm: "h-9 rounded-full px-4",
-        lg: "h-11 rounded-full px-6",
-        icon: "h-10 w-10 rounded-full",
+        sm: "h-9 px-4",
+        lg: "h-11 px-6",
+        icon: "h-10 w-10",
       },
     },
     defaultVariants: {
@@ -67,7 +67,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     const hasLabel = hasVisibleLabel(children);
-    // Todos los botones son píldora y sin borde; los hovers tenues que llegan por
+    // Todos los botones son squircle y sin borde; los hovers tenues que llegan por
     // className se descartan para que mande el hover de la variante.
     const shapeClassName = className
       ?.split(/\s+/)
@@ -75,6 +75,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       .filter((token) => !/^(?:[\w-]+:)*rounded(?:-|$)/.test(token))
       .filter((token) => !/^(?:dark:)?hover:bg-(?:primary(?:\/|$)|muted|accent|secondary|blue-|gray-|slate-)/.test(token))
       .join(" ");
+    // Los de 32px o menos usan el radio compacto para no volver a parecer píldoras.
+    const isCompact = /(?:^|\s)(?:h|size)-[4-8](?:\s|$)/.test(shapeClassName ?? "");
     const hasCancelText = React.Children.toArray(children).some(
       (child) =>
         typeof child === "string" && child.toLowerCase().includes("cancelar")
@@ -88,6 +90,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <Comp
         className={cn(
           buttonVariants({ variant, size, className: shapeClassName }),
+          isCompact && "rounded-control-sm",
           cancelHoverClasses
         )}
         ref={ref}

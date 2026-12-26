@@ -315,7 +315,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
 
   const rowClass = (active: boolean) =>
     cn(
-      "group/row relative flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-full px-[0.59rem] text-sm font-medium outline-none",
+      "group/row relative flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-control px-[0.59rem] text-sm font-medium outline-none",
       "focus-visible:ring-2 focus-visible:ring-ring",
       active
         ? "bg-primary/[0.12] text-foreground"
@@ -339,7 +339,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
     collapsed ? (
       <Tooltip key={label}>
         <TooltipTrigger asChild>{node}</TooltipTrigger>
-        <TooltipContent side="right" sideOffset={14} className="rounded-full">{label}</TooltipContent>
+        <TooltipContent side="right" sideOffset={14}>{label}</TooltipContent>
       </Tooltip>
     ) : (
       node
@@ -388,7 +388,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
               </button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={14} className="rounded-full">{item.label}</TooltipContent>
+          <TooltipContent side="right" sideOffset={14}>{item.label}</TooltipContent>
         </Tooltip>
         <DropdownMenuContent side="right" align="start" sideOffset={18} className="totem-glass w-56 shadow-none">
           <DropdownMenuLabel className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{item.label}</DropdownMenuLabel>
@@ -396,7 +396,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
             <DropdownMenuItem key={child.href} asChild>
               <Link
                 href={child.href}
-                className={cn("cursor-pointer rounded-full px-3", isChildActive(child) && "bg-primary/[0.12] font-medium")}
+                className={cn("cursor-pointer rounded-control-sm px-3", isChildActive(child) && "bg-primary/[0.12] font-medium")}
                 onClick={() => onNavigate?.()}
               >
                 {child.label}
@@ -445,7 +445,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
                     tabIndex={showChildren ? undefined : -1}
                     aria-current={childActive ? "page" : undefined}
                     className={cn(
-                      "flex h-8 items-center whitespace-nowrap rounded-full px-3 text-sm",
+                      "flex h-8 items-center whitespace-nowrap rounded-control-sm px-3 text-sm",
                       childActive
                         ? "bg-primary/[0.12] font-medium text-foreground"
                         : "text-foreground/80 hover:bg-primary/[0.1] hover:text-foreground"
@@ -491,7 +491,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
             <span
               aria-hidden
               className={cn(
-                "absolute left-0 flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-sm font-bold text-background transition-[opacity,transform] duration-300 ease-smooth",
+                "absolute left-0 flex h-9 w-9 items-center justify-center rounded-control bg-foreground text-sm font-bold text-background transition-[opacity,transform] duration-300 ease-smooth",
                 collapsed ? "scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0"
               )}
             >
@@ -600,7 +600,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
                 <DropdownMenuTrigger asChild>
                   <button
                     aria-label="Mi cuenta"
-                    className="shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="shrink-0 cursor-pointer rounded-avatar focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Avatar className="h-9 w-9"><AvatarImage src={user.image || undefined} alt={user.name || ""} /><AvatarFallback>{userInitials}</AvatarFallback></Avatar>
                   </button>
@@ -625,7 +625,7 @@ export function Sidebar({ className, onNavigate, collapsible = false, ...props }
               )}
               <div className={cn("hidden shrink-0 items-center md:flex", collapsed && "flex-col")}>
                 <motion.div layout="position" transition={layoutTransition}>
-                  <button onClick={toggleTheme} aria-label={isDarkMode ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/[0.12] hover:text-foreground">{isDarkMode ? <Sun className="h-4 w-4 text-[hsl(var(--theme-warning))]" /> : <Moon className="h-4 w-4" />}</button>
+                  <button onClick={toggleTheme} aria-label={isDarkMode ? "Cambiar a modo claro" : "Cambiar a modo oscuro"} className="flex h-8 w-8 items-center justify-center rounded-control-sm text-muted-foreground hover:bg-primary/[0.12] hover:text-foreground">{isDarkMode ? <Sun className="h-4 w-4 text-[hsl(var(--theme-warning))]" /> : <Moon className="h-4 w-4" />}</button>
                 </motion.div>
                 <motion.div layout="position" transition={layoutTransition}>
                   <NotificationBell side="right" align="end" />

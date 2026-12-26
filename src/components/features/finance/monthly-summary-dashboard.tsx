@@ -32,7 +32,7 @@ export function MonthlySummaryDashboard({ summary, userRole }: MonthlySummaryDas
         <Card className="overflow-hidden border-border/60 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white shadow-sm">
           <CardContent className="grid gap-6 p-6 lg:grid-cols-[1.3fr_1fr] lg:items-end">
             <div className="space-y-4">
-              <Badge className="w-fit rounded-full bg-white/10 text-white hover:bg-white/10">
+              <Badge className="w-fit bg-white/10 text-white hover:bg-white/10">
                 Resumen financiero de {summary.periodLabel}
               </Badge>
               <div className="space-y-2">

@@ -84,14 +84,14 @@ function initials(name: string) {
 }
 
 function ClientMark({ name, logo, color }: { name: string; logo?: string | null; color?: string | null }) {
-  return <ClientAvatar name={name} logo={logo} color={color} size={20} className="rounded-md" />;
+  return <ClientAvatar name={name} logo={logo} color={color} size={20} />;
 }
 
 function UserMark({ name, image, className = "size-5" }: { name: string; image?: string | null; className?: string }) {
   return image ? (
-    <img src={image} alt="" className={`${className} shrink-0 rounded-full object-cover ring-1 ring-border/60`} />
+    <img src={image} alt="" className={`${className} shrink-0 rounded-avatar object-cover ring-1 ring-border/60`} />
   ) : (
-    <span className={`flex ${className} shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-semibold text-muted-foreground`} aria-hidden="true">
+    <span className={`flex ${className} shrink-0 items-center justify-center rounded-avatar bg-muted text-[8px] font-semibold text-muted-foreground`} aria-hidden="true">
       {initials(name)}
     </span>
   );
@@ -394,7 +394,7 @@ export function HomeCommandCenter({ firstName, userRole, specialty, tasks, clien
                 return (
                   <div key={workload.userId} className="px-5 py-3.5 sm:px-6">
                     <div className="flex items-center gap-3">
-                      {workload.userImage ? <img src={workload.userImage} alt="" className="size-8 rounded-full object-cover" /> : <span className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{initials(workload.userName)}</span>}
+                      {workload.userImage ? <img src={workload.userImage} alt="" className="size-8 rounded-avatar object-cover" /> : <span className="flex size-8 items-center justify-center rounded-avatar bg-muted text-xs font-semibold text-muted-foreground">{initials(workload.userName)}</span>}
                       <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{workload.userName}</p><p className="truncate text-xs text-muted-foreground">{/community/i.test(workload.userSpecialty || "") ? "Community" : "Editor"} · {status}</p></div>
                       <span className="text-xs font-semibold" style={{ color }}>{rawPercentage}%</span>
                     </div>
@@ -488,7 +488,7 @@ function PipelineDonut({ stages, total }: { stages: Array<{ key: string; label: 
 function MetricHelper({ text }: { text: string }) {
   return (
     <span className="group relative inline-flex">
-      <button type="button" aria-label={`Más información: ${text}`} className="inline-flex size-4 cursor-help items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" aria-label={`Más información: ${text}`} className="inline-flex size-4 cursor-help items-center justify-center rounded-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         <CircleHelp className="size-3" />
       </button>
       <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-52 -translate-x-1/2 rounded-lg border border-border bg-popover px-2.5 py-2 text-left text-xs font-normal leading-snug text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">

@@ -126,7 +126,7 @@ export function ContentFilters({
   const [selectedMonth, setSelectedMonth] = useState<string>(() => format(new Date(), "yyyy-MM"));
   const [selectedUserId, setSelectedUserId] = useState<string>("all");
   const [selectedType, setSelectedType] = useState<string>("all");
-  const filterTriggerClassName = "h-9 w-full rounded-full px-3 text-xs sm:text-sm";
+  const filterTriggerClassName = "h-9 w-full px-3 text-xs sm:text-sm";
 
   const selectableClients = useMemo(() => clients.filter((client) => client.status !== "INACTIVE"), [clients]);
   const selectedClient = selectedClientId !== "all"
@@ -320,7 +320,7 @@ export function ContentFilters({
                 <SelectItem value="all">Todos los usuarios</SelectItem>
                 <SelectItem value="unassigned">
                   <div className="flex items-center gap-2">
-                    <div className="h-6 w-6 rounded-full bg-muted text-muted-foreground text-xs font-semibold flex items-center justify-center">
+                    <div className="h-6 w-6 rounded-avatar bg-muted text-muted-foreground text-xs font-semibold flex items-center justify-center">
                       ?
                     </div>
                     <span>Sin asignar</span>
@@ -338,9 +338,9 @@ export function ContentFilters({
                     <SelectItem key={user.id} value={user.id}>
                       <div className="flex items-center gap-2">
                         {user.image ? (
-                          <img src={user.image} alt={user.name} className="h-6 w-6 rounded-full object-cover" />
+                          <img src={user.image} alt={user.name} className="h-6 w-6 rounded-avatar object-cover" />
                         ) : (
-                          <div className="h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-semibold flex items-center justify-center">
+                          <div className="h-6 w-6 rounded-avatar bg-primary/10 text-primary text-xs font-semibold flex items-center justify-center">
                             {initials}
                           </div>
                         )}
@@ -390,7 +390,7 @@ export function ContentFilters({
                 size="sm"
                 onClick={() => setViewMode("my-tasks")}
                 disabled={!userId}
-                className="w-full min-w-0 md:w-auto gap-1 rounded-full px-2 text-xs sm:text-sm"
+                className="w-full min-w-0 md:w-auto gap-1 px-2 text-xs sm:text-sm"
               >
                 <Avatar className="hidden h-5 w-5 sm:flex">
                   <AvatarImage src={session?.user?.image || ""} alt={session?.user?.name || "Usuario"} />
@@ -404,7 +404,7 @@ export function ContentFilters({
                 variant={viewMode === "all" ? "default" : "outline"}
                 size="sm"
                 onClick={() => setViewMode("all")}
-                className="w-full min-w-0 md:w-auto rounded-full px-2 text-xs sm:text-sm"
+                className="w-full min-w-0 md:w-auto px-2 text-xs sm:text-sm"
               >
                 <span className="truncate">Ver todo el equipo</span>
               </Button>
@@ -414,7 +414,7 @@ export function ContentFilters({
           <Button
             variant="outline"
             size="sm"
-            className="w-full min-w-0 rounded-full px-2 text-xs sm:text-sm md:hidden"
+            className="w-full min-w-0 px-2 text-xs sm:text-sm md:hidden"
             onClick={() => setFiltersOpen((prev) => !prev)}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -432,7 +432,7 @@ export function ContentFilters({
                 <Badge
                   key={filter.key}
                   variant="outline"
-                  className="flex h-9 items-center gap-1.5 rounded-full border-border bg-muted/30 pl-3 pr-2 text-xs font-medium"
+                  className="flex h-9 items-center gap-1.5 border-border bg-muted/30 pl-3 pr-2 text-xs font-medium"
                 >
                   {filter.label}
                   <button
@@ -442,7 +442,7 @@ export function ContentFilters({
                       if (filter.key === "user") setSelectedUserId("all");
                       if (filter.key === "type") setSelectedType("all");
                     }}
-                    className="flex h-4 w-4 items-center justify-center rounded-full hover:bg-muted-foreground/20 transition-colors"
+                    className="flex h-4 w-4 items-center justify-center rounded-xs hover:bg-muted-foreground/20 transition-colors"
                     aria-label={`Quitar filtro ${filter.label}`}
                   >
                     <X className="h-3 w-3" />
@@ -454,7 +454,7 @@ export function ContentFilters({
                 variant="ghost"
                 size="sm"
                 onClick={clearTrackedFilters}
-                className="h-9 rounded-full px-3 text-xs"
+                className="h-9 px-3 text-xs"
               >
                 Limpiar filtros
               </Button>
@@ -470,7 +470,7 @@ export function ContentFilters({
             <Badge
               key={filter.key}
               variant="outline"
-              className="flex h-8 items-center gap-1.5 rounded-full border-border bg-muted/30 pl-3 pr-2 text-xs font-medium"
+              className="flex h-8 items-center gap-1.5 border-border bg-muted/30 pl-3 pr-2 text-xs font-medium"
             >
               {filter.label}
               <button
@@ -480,7 +480,7 @@ export function ContentFilters({
                   if (filter.key === "user") setSelectedUserId("all");
                   if (filter.key === "type") setSelectedType("all");
                 }}
-                className="flex h-4 w-4 items-center justify-center rounded-full hover:bg-muted-foreground/20 transition-colors"
+                className="flex h-4 w-4 items-center justify-center rounded-xs hover:bg-muted-foreground/20 transition-colors"
                 aria-label={`Quitar filtro ${filter.label}`}
               >
                 <X className="h-3 w-3" />
@@ -492,7 +492,7 @@ export function ContentFilters({
             variant="ghost"
             size="sm"
             onClick={clearTrackedFilters}
-            className="h-8 rounded-full px-3 text-xs"
+            className="h-8 px-3 text-xs"
           >
             Limpiar filtros
           </Button>

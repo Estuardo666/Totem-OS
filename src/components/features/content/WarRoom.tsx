@@ -171,15 +171,15 @@ export function WarRoom({ warRoom }: WarRoomProps) {
                     )}
                     <h4 className="font-medium text-sm">{task.title}</h4>
                     {isPublishedWithoutMetrics ? (
-                      <div className="px-2 py-1 rounded-full text-xs bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 font-medium">
+                      <div className="px-2 py-1 rounded-sm text-xs bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 font-medium">
                         Pendiente de Medición
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 flex-wrap">
-                        <div className={`px-2 py-1 rounded-full text-xs font-medium ${priorityConfig.badgeColor}`}>
+                        <div className={`px-2 py-1 rounded-sm text-xs font-medium ${priorityConfig.badgeColor}`}>
                           {priorityConfig.badgeLabel}
                         </div>
-                        <div className={`px-2 py-1 rounded-full text-xs font-medium ${
+                        <div className={`px-2 py-1 rounded-sm text-xs font-medium ${
                           urgency.variant === "destructive" 
                             ? "bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300"
                             : urgency.variant === "secondary"
