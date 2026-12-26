@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,6 +12,9 @@ import { useToast } from "@/components/ui/use-toast";
 import { Loader2 } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useTotemIOSApp } from "@/hooks/use-totem-ios-app";
+import { requestLoginCode } from "@/actions/login-code-actions";
+import { isInAppBrowser } from "@/lib/sign-in-context";
+import { LoginCodeForm } from "./login-code-form";
 
 const signInSchema = z.object({
   email: z.string().email("Email inválido"),
@@ -28,14 +31,36 @@ export function SignInForm({ callbackUrl = "/" }: SignInFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isTotemIOSApp = useTotemIOSApp();
+  const [isInApp, setIsInApp] = useState(false);
+  const [isSendingCode, setIsSendingCode] = useState(false);
+  const [sentCode, setSentCode] = useState<{ email: string; byEmail: boolean } | null>(null);
   const { toast } = useToast();
   const {
     register,
     handleSubmit,
+    trigger,
+    getValues,
+    setError,
     formState: { errors },
   } = useForm<SignInFormData>({
     resolver: zodResolver(signInSchema),
   });
+
+  useEffect(() => setIsInApp(isInAppBrowser(navigator.userAgent)), []);
+
+  const handleRequestCode = async () => {
+    if (!getValues("email")?.trim()) {
+      setError("email", { message: "Escribe tu correo para enviarte el código" }, { shouldFocus: true });
+      return;
+    }
+    if (!(await trigger("email", { shouldFocus: true }))) return;
+    const email = getValues("email").trim();
+    setIsSendingCode(true);
+    const result = await requestLoginCode(email).catch(() => null);
+    setIsSendingCode(false);
+    if (result?.success && result.data) setSentCode({ email, byEmail: result.data.byEmail });
+    else toast({ variant: "destructive", title: "No se envió el código", description: result?.error ?? "Revisa tu conexión e inténtalo de nuevo." });
+  };
 
   const onSubmit = async (data: SignInFormData) => {
     setIsLoading(true);
@@ -75,6 +100,10 @@ export function SignInForm({ callbackUrl = "/" }: SignInFormProps) {
   const handleGoogleSignIn = () => {
     signIn("google", { callbackUrl });
   };
+
+  if (sentCode) {
+    return <LoginCodeForm {...sentCode} callbackUrl={callbackUrl} onBack={() => setSentCode(null)} />;
+  }
 
   return (
     <div className="space-y-6">
@@ -122,14 +151,12 @@ export function SignInForm({ callbackUrl = "/" }: SignInFormProps) {
         </Button>
       </form>
 
-      {isTotemIOSApp ? (
+      <div className="space-y-3">
+        {/* Separador por espacio y texto, sin líneas */}
         <p className="text-center text-xs text-muted-foreground">
-          En la app iOS, inicia sesión con correo y contraseña.
+          {isInApp ? "Google no funciona dentro de esta app. Entra con un código." : "o continúa con"}
         </p>
-      ) : (
-        <div className="space-y-4">
-          {/* Separador por espacio y texto, sin líneas */}
-          <p className="text-center text-xs text-muted-foreground">o continúa con</p>
+        {!isTotemIOSApp && !isInApp && (
           <Button
             type="button"
             variant="outline"
@@ -141,8 +168,18 @@ export function SignInForm({ callbackUrl = "/" }: SignInFormProps) {
             <GoogleLogo />
             Continuar con Google
           </Button>
-        </div>
-      )}
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={isLoading || isSendingCode}
+          onClick={() => void handleRequestCode()}
+          className="w-full"
+        >
+          {isSendingCode ? <><Loader2 className="animate-spin" />Enviando código…</> : "Recibir un código"}
+        </Button>
+      </div>
     </div>
   );
 }

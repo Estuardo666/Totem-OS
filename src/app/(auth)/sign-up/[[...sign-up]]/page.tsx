@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { safeCallbackPath } from "@/lib/sign-in-context";
 import { getPublicBrandSettings, getLoginBackground } from "@/actions/admin-actions";
 
 /**
@@ -57,10 +58,10 @@ async function DynamicBackground() {
 export default async function SignUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string }>;
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const callbackUrl = params?.callbackUrl || "/";
+  const callbackUrl = safeCallbackPath([params?.callbackUrl].flat()[0]);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12 w-full relative dark overflow-hidden">

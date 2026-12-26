@@ -1,4 +1,4 @@
-import NextAuth from "next-auth";
+import NextAuth, { type User as SessionUser } from "next-auth";
 import { cache } from "react";
 import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
@@ -8,9 +8,28 @@ import {
   registerPrismaConnectionIssue,
   shouldSkipPrismaConnectionAttempt,
 } from "@/lib/prisma-connection-resilience";
+import type { User } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { authConfig } from "./auth.config";
+import { checkRouteRateLimit, getClientIP } from "@/lib/api-rate-limiter";
+import { consumeLoginCode } from "@/lib/login-code";
 import { normalizeCanonicalRole, resolveRoleCode } from "@/lib/roles";
+
+/** Datos de la cuenta que viajan en la sesión al entrar con contraseña o con código. */
+function sessionUser(user: User): SessionUser {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    image: user.image,
+    roleCode: user.roleCode,
+    role: user.roleCode, // Compatibilidad durante la migración
+    specialty: user.specialty,
+    primaryColor: user.primaryColor,
+    themeId: user.themeId === "catppuccin" ? "catppuccin" : "default",
+    catppuccinAccent: user.catppuccinAccent,
+  };
+}
 
 /**
  * Configuración completa de NextAuth para Node.js Runtime
@@ -50,18 +69,27 @@ const nextAuth = NextAuth({
           return null;
         }
 
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          image: user.image,
-          roleCode: user.roleCode,
-          role: user.roleCode, // Compatibilidad durante la migración
-          specialty: user.specialty, // Incluir especialidad
-          primaryColor: user.primaryColor,
-          themeId: user.themeId === "catppuccin" ? "catppuccin" : "default",
-          catppuccinAccent: user.catppuccinAccent,
-        };
+        return sessionUser(user);
+      },
+    }),
+    // Código de un solo uso: para navegadores donde Google no deja entrar.
+    Credentials({
+      id: "login-code",
+      name: "Código de acceso",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        code: { label: "Código", type: "text" },
+      },
+      async authorize(credentials, request) {
+        const { email, code } = credentials ?? {};
+        if (typeof email !== "string" || typeof code !== "string") return null;
+        // Sin base para contar los intentos no se comprueba ningún código.
+        const attempts = await checkRouteRateLimit({
+          bucket: "login-code-verify-ip", identifier: getClientIP(request), limit: 30, windowMs: 15 * 60 * 1000,
+        });
+        if (!attempts?.allowed) return null;
+        const user = await consumeLoginCode(email, code);
+        return user && sessionUser(user);
       },
     }),
   ],
@@ -158,7 +186,7 @@ const nextAuth = NextAuth({
       }
 
       // Para credentials, asegurar que el rol esté disponible
-      if (account?.provider === "credentials" && user.email) {
+      if ((account?.provider === "credentials" || account?.provider === "login-code") && user.email) {
         try {
           const dbUser = await prisma.user.findUnique({
             where: { email: user.email },
