@@ -50,6 +50,7 @@ export function TaskCover({ task, actor }: { task: ContentTaskWithClient; actor:
   const pending = isCoverPending({ ...task, ...cover, scheduledAt });
   const isLate = pending && due !== null && calendarDaysBetween(now, due) < 0;
   const hint = isCoverReady(cover) ? "Lista"
+    : task.status === "IDEA" || task.status === "SCRIPT" ? "Se pide al pasar a Grabado"
     : !pending ? "Sin imagen"
     : due ? <span className={isLate ? "font-medium text-red-700 dark:text-red-400" : undefined}>{isLate ? "Debía entregarse el" : "Entrega el"} {shortDate(due, now)}</span>
     : "Pendiente. Sin fecha de publicación.";

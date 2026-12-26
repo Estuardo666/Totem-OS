@@ -1699,7 +1699,7 @@ export async function duplicateTask(id: string): Promise<ApiResponse<ContentTask
         postCopy: originalTask.postCopy,
         scriptUrl: originalTask.scriptUrl,
         audioBriefUrl: originalTask.audioBriefUrl,
-        // La portada no se copia: el reel nuevo nace con la suya pendiente.
+        // La portada no se copia: el reel nuevo necesita la suya.
         clientId: originalTask.clientId,
         assignedEditorId: originalTask.assignedEditorId,
         assignedCommunityId: originalTask.assignedCommunityId,

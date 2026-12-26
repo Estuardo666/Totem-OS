@@ -245,7 +245,7 @@ export function buildQueue(view: FactoryView, tasks: readonly FactoryTask[], now
   const covers: QueueGroup = {
     id: "covers",
     label: "Portadas",
-    hint: "Se entregan 2 días antes de publicar.",
+    hint: "Reels ya grabados. Se entregan 2 días antes de publicar.",
     empty: "No falta ninguna portada.",
     order: "date",
     covers: true,

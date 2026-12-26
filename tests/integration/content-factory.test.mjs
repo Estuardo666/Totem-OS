@@ -97,7 +97,7 @@ test("nadie cambia ni abre un reel que no tiene asignado", async () => {
   assert.equal((await prisma.contentTask.findUnique({ where: { id: task.id } })).coverImageUrl, null);
 });
 
-test("un reel duplicado nace con su portada pendiente", async () => {
+test("un reel duplicado no hereda la portada", async () => {
   const task = await reel("original", { coverImageUrl: IMAGE });
   signIn(ADMIN, "ADMIN");
   const copy = ok(await duplicateTask(task.id));
@@ -107,6 +107,7 @@ test("un reel duplicado nace con su portada pendiente", async () => {
 test("el aviso diario llega una vez a cada responsable y a administración", async () => {
   await reel("falta");
   await reel("lista", { coverImageUrl: IMAGE });
+  await reel("idea", { status: "IDEA" });
   await reel("lejana", { scheduledAt: ec("2026-12-28 12:00:00") });
   const now = ec("2026-12-16 08:00:00");
   assert.equal((await sendCoverReminders(now)).notified, 3);
