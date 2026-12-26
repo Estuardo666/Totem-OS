@@ -8,7 +8,8 @@ import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { CheckCircle2, RefreshCw } from "lucide-react";
 
-export function DashboardRefresh() {
+/** Botón de actualizar; `showStatus` añade al lado hace cuánto se actualizó. */
+export function DashboardRefresh({ showStatus = true }: { showStatus?: boolean }) {
   const { data: session } = useSession();
   const router = useRouter();
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -97,7 +98,7 @@ export function DashboardRefresh() {
       >
         <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
       </button>
-      {isRefreshing ? (
+      {showStatus && (isRefreshing ? (
         <span className="flex items-center gap-1">
           <div className="h-2 w-2 rounded-full bg-primary animate-pulse" />
           Actualizando...
@@ -107,7 +108,7 @@ export function DashboardRefresh() {
           <CheckCircle2 className="h-3 w-3 text-green-500" />
           Actualizado {formatDistanceToNow(lastUpdated, { addSuffix: true, locale: es })}
         </span>
-      )}
+      ))}
     </div>
   );
 }

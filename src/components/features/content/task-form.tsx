@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { subHours } from "date-fns";
-import { Loader2, X, Download, Copy, Check } from "lucide-react";
+import { Loader2, Copy, Check } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -23,12 +23,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { UserWithTaskCount } from "@/actions/user.actions";
-import { UploadButton } from "@uploadthing/react";
-import type { OurFileRouter } from "@/app/api/uploadthing/core";
-import Image from "next/image";
-import Link from "next/link";
 import { Separator } from "@/components/ui/separator";
 import { ClientSelect } from "@/components/shared/client-select";
+import { CoverField } from "@/components/features/content/cover-field";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Form,
@@ -96,8 +93,6 @@ export function TaskForm({ clients, users }: TaskFormProps) {
   const [copied, setCopied] = useState(false);
   const [isGenerating, startGenerating] = useTransition();
   const [isRefining, startRefining] = useTransition();
-  const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const coverImageUrl = form.watch("coverImageUrl");
   const selectedClientId = form.watch("clientId");
   const postCopy = form.watch("postCopy");
 
@@ -514,106 +509,19 @@ export function TaskForm({ clients, users }: TaskFormProps) {
           <FormField
             control={form.control}
             name="coverImageUrl"
-            render={({ field }) => {
-              // Verificar si hay un valor válido
-              const hasImage = !!field.value && field.value !== "";
-              
-              return (
-                <FormItem>
-                  <FormLabel>Imagen de Portada</FormLabel>
-                  <FormControl>
-                    {hasImage ? (
-                    <div className="relative rounded-lg border border-input overflow-hidden">
-                      <div className="relative w-full h-64">
-                        <Image
-                          src={field.value ?? ""}
-                          alt="Imagen de portada"
-                          fill
-                          className="object-cover"
-                        />
-                        <div className="absolute top-2 right-2 flex gap-2">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="icon"
-                            className="h-8 w-8 bg-background/80 backdrop-blur-sm"
-                            asChild
-                          >
-                            <Link href={field.value ?? ""} target="_blank" rel="noopener noreferrer">
-                              <Download className="h-4 w-4" />
-                            </Link>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="icon"
-                            className="h-8 w-8 bg-background/80 backdrop-blur-sm"
-                            onClick={() => {
-                              // Establecer el valor a una cadena vacía para que React Hook Form lo maneje correctamente
-                              // El esquema Zod convertirá esto a null en el servidor
-                              field.onChange("");
-                              toast({
-                                title: "Imagen eliminada",
-                                description: "Guarda cambios para confirmar.",
-                              });
-                            }}
-                            disabled={isPending}
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 flex flex-col items-center justify-center gap-4 bg-gray-50 relative">
-                      {isUploadingImage && (
-                        <div className="absolute inset-0 bg-background/80 backdrop-blur-sm rounded-lg flex flex-col items-center justify-center gap-3 z-10">
-                          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                          <p className="text-sm font-medium text-muted-foreground">Subiendo imagen...</p>
-                        </div>
-                      )}
-                      <UploadButton<OurFileRouter, "brandAsset">
-                        endpoint="brandAsset"
-                        appearance={{
-                          button: "bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
-                          allowedContent: "hidden"
-                        }}
-                        content={{ button: "Subir Portada" }}
-                        onUploadBegin={() => {
-                          setIsUploadingImage(true);
-                        }}
-                        onClientUploadComplete={(res) => {
-                          setIsUploadingImage(false);
-                          if (res && res[0]) {
-                            const newUrl = res[0].ufsUrl || res[0].url; // Usa ufsUrl, con fallback a url
-                            // Actualiza el estado local "en caliente" para mostrar la nueva imagen inmediatamente
-                            form.setValue("coverImageUrl", newUrl, {
-                              shouldDirty: true,
-                              shouldTouch: true,
-                              shouldValidate: true
-                            });
-                            toast({
-                              title: "Imagen subida",
-                              description: "La imagen se ha subido correctamente",
-                            });
-                          }
-                        }}
-                        onUploadError={(error: Error) => {
-                          setIsUploadingImage(false);
-                          toast({
-                            title: "Error al subir",
-                            description: error.message,
-                            variant: "destructive"
-                          });
-                        }}
-                      />
-                    </div>
-                  )}
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              );
-            }}
+            render={({ field }) => (
+              <FormItem>
+                <CoverField
+                  image={field.value || null}
+                  disabled={isPending}
+                  onChange={(image) => {
+                    field.onChange(image ?? "");
+                    return true;
+                  }}
+                />
+                <FormMessage />
+              </FormItem>
+            )}
           />
 
         </div>

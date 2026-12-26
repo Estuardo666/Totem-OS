@@ -299,6 +299,7 @@ model ContentTask {
   // Recursos Creativos
   postCopy      String? // Texto del post/copy
   coverImageUrl String? // URL de la imagen de portada subida
+  coverReadyAt  DateTime? // Portada marcada como hecha sin subir la imagen
   audioBriefUrl String? // URL de la nota de voz (Totem Voice)
   scriptUrl     String? // URL del archivo del guión (PDF/Word/TXT)
 

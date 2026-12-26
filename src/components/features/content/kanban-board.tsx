@@ -14,7 +14,7 @@ import {
   DragUpdate,
 } from "@hello-pangea/dnd";
 import type { ContentTaskWithClient } from "@/actions/content-actions";
-import { getTasks } from "@/actions/content-actions";
+import { getTaskDetail, getTasks } from "@/actions/content-actions";
 import { useToast } from "@/components/ui/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,6 +34,9 @@ interface KanbanBoardProps {
   // Si el padre filtra las tareas (Content Factory), recibe aquí la lista completa
   // del servidor para re-filtrarla; el tablero no agrega tareas por su cuenta.
   onServerTasksSynced?: (tasks: ContentTaskWithClient[]) => void;
+  /** Tarea pedida por enlace (`/content?task=ID`): su ficha se abre al cargar. */
+  linkedTaskId?: string | null;
+  onLinkedTaskClosed?: () => void;
 }
 
 // Estados que se mostrarán en el Kanban
@@ -72,7 +75,7 @@ function applyOptimisticTaskStatusChange(
   return nextTask;
 }
 
-export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompactView = false, clientId, onServerTasksSynced }: KanbanBoardProps) {
+export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompactView = false, clientId, onServerTasksSynced, linkedTaskId, onLinkedTaskClosed }: KanbanBoardProps) {
   const { data: session } = useSession();
   const actor = { userId: session?.user?.id ?? "", role: resolveRoleCode(session?.user) ?? "USER" };
   const { toast } = useToast();
@@ -95,6 +98,24 @@ export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompac
   const [stickyTopOffset, setStickyTopOffset] = useState(0);
   const [stickyBoardLeft, setStickyBoardLeft] = useState(0);
   const [stickyBoardWidth, setStickyBoardWidth] = useState(0);
+
+  // Se pide al servidor porque los filtros del tablero pueden dejarla fuera.
+  useEffect(() => {
+    if (!linkedTaskId) return;
+    let active = true;
+    void getTaskDetail(linkedTaskId).then((result) => {
+      if (!active) return;
+      if (result.success && result.data) {
+        setSelectedTask(result.data);
+        setIsSheetOpen(true);
+      } else {
+        toast({ variant: "destructive", title: "No se pudo abrir la tarea", description: result.error });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [linkedTaskId, toast]);
 
   useEffect(() => {
     setTasks(initialTasks);
@@ -899,6 +920,7 @@ export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompac
           setIsSheetOpen(open);
           if (!open) {
             setSelectedTask(null);
+            onLinkedTaskClosed?.();
           }
         }}
         users={users}

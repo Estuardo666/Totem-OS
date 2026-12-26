@@ -1,397 +1,222 @@
 "use server";
 
 import { requireActor } from "@/lib/server-access";
-import { taskScope, clientScope, shootScope, operationalClient } from "@/lib/access-policy";
+import { taskScope, clientScope, shootScope, type AccessActor } from "@/lib/access-policy";
+import {
+  availableFactoryViews,
+  buildClientPace,
+  OPEN_TASK_STATUSES,
+  pickFactoryView,
+  type ClientPace,
+  type FactoryTask,
+  type FactoryView,
+} from "@/lib/content-factory";
+import { countPendingReviewEntries, getLatestPendingReviewMessage } from "@/lib/content-review";
 import { db } from "@/lib/db";
 import type { ApiResponse } from "@/types";
-import { addDays, isBefore } from "date-fns";
-import type { ContentTask, Shoot, Client } from "@prisma/client";
-import { currentPeriod, instantWhere, periodRange } from "@/lib/finance-periods";
+import type { Prisma } from "@prisma/client";
+import { calendarDateWhere, currentPeriod, instantWhere, parsePeriod, periodRange, type Period } from "@/lib/finance-periods";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const personSelect = { id: true, name: true, image: true } satisfies Prisma.UserSelect;
+const clientSelect = { id: true, name: true, logo: true, color: true } satisfies Prisma.ClientSelect;
+
+const factoryTaskSelect = {
+  id: true,
+  title: true,
+  type: true,
+  status: true,
+  priority: true,
+  dueDate: true,
+  scheduledAt: true,
+  updatedAt: true,
+  publishedAt: true,
+  metrics: { select: { id: true } },
+  postCopy: true,
+  coverImageUrl: true,
+  coverReadyAt: true,
+  scriptUrl: true,
+  clientFeedback: true,
+  assignedEditorId: true,
+  assignedCommunityId: true,
+  client: { select: clientSelect },
+  assignedEditor: { select: personSelect },
+  assignedCommunity: { select: personSelect },
+} satisfies Prisma.ContentTaskSelect;
+
+const shootSelect = {
+  id: true,
+  title: true,
+  startTime: true,
+  endTime: true,
+  address: true,
+  mapLink: true,
+  scriptUrl: true,
+  notes: true,
+  client: { select: clientSelect },
+  crew: { select: personSelect },
+} satisfies Prisma.ShootSelect;
+
+export type FactoryShoot = Prisma.ShootGetPayload<{ select: typeof shootSelect }>;
+
+export type CalendarTask = Pick<FactoryTask, "id" | "title" | "type" | "status" | "client"> & { date: Date };
 
 export interface DashboardData {
-  radar: {
-    IDEA: number;
-    SCRIPT: number;
-    RECORDED: number;
-    EDITING: number;
-    REVIEW_CLIENT: number;
-    CLIENT_APPROVED: number;
-    PUBLISHED: number;
-    shootsThisMonth: number;
-  };
-  semaphore: Array<{
-    clientId: string;
-    clientName: string;
-    totalTasks: number;
-    completedTasks: number;
-    status: "GREEN" | "YELLOW" | "RED";
-  }>;
-  nextShoots: Array<Shoot & {
-    client: Client;
-    crew: Array<{ id: string; name: string; image: string | null }>;
-  }>;
-  warRoom: Array<{
-    id: string;
-    title: string;
-    type: string;
-    status: string;
-    priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
-    scheduledAt: Date | null;
-    publishedAt: Date | null;
-    client: {
-      id: string;
-      name: string;
-      logo: string | null;
-      color: string | null;
-    };
-    assignedTo: { id: string; name: string } | null;
-    metrics: { id: string } | null;
-  }>;
-  calendar: {
-    shoots: Array<Shoot & { client: Client }>;
-    tasks: Array<ContentTask & { 
-      client: Client;
-      assignedEditor: { id: string; name: string; image: string | null } | null;
-      assignedCommunity: { id: string; name: string; image: string | null } | null;
-    }>;
-  };
+  view: FactoryView;
+  /** Más de una solo para administración o para quien trabaja en los dos papeles. */
+  availableViews: FactoryView[];
+  /** Momento con el que se calculó todo: servidor y navegador muestran lo mismo. */
+  now: Date;
+  /** Piezas abiertas de la vista y publicadas con fecha en los próximos días. */
+  tasks: FactoryTask[];
+  clientPace: ClientPace[];
+  nextShoots: FactoryShoot[];
+  calendar: { period: Period; shoots: FactoryShoot[]; tasks: CalendarTask[] };
+}
+
+/** Piezas de la persona en el papel de cada vista; administración ve las de todos. */
+function viewScope(actor: AccessActor, view: FactoryView): Prisma.ContentTaskWhereInput {
+  if (actor.role === "ADMIN") return taskScope(actor);
+  return view === "community" ? { assignedCommunityId: actor.userId } : { assignedEditorId: actor.userId };
+}
+
+async function resolveViews(actor: AccessActor): Promise<FactoryView[]> {
+  if (actor.role === "ADMIN") return availableFactoryViews({ role: actor.role, specialty: null, hasOtherWork: false });
+  const user = await db.user.findUnique({ where: { id: actor.userId }, select: { specialty: true } });
+  const base = { role: actor.role, specialty: user?.specialty };
+  const [, other] = availableFactoryViews({ ...base, hasOtherWork: true });
+  const otherWork = await db.contentTask.count({
+    where: { AND: [viewScope(actor, other)], status: { in: OPEN_TASK_STATUSES }, client: { status: { not: "INACTIVE" } } },
+  });
+  return availableFactoryViews({ ...base, hasOtherWork: otherWork > 0 });
+}
+
+/** Contratado, publicado y con fecha en el mes en curso, por cliente. */
+async function loadClientPace(actor: AccessActor, now: Date): Promise<ClientPace[]> {
+  const clients = await db.client.findMany({
+    where: { AND: [clientScope(actor)], status: { in: ["ACTIVE", "DEBT"] }, OR: [{ monthlyReels: { gt: 0 } }, { monthlyFlyers: { gt: 0 } }] },
+    select: { ...clientSelect, monthlyReels: true, monthlyFlyers: true },
+  });
+  if (clients.length === 0) return [];
+
+  const month = periodRange(currentPeriod(now));
+  const inPlan = { clientId: { in: clients.map((client) => client.id) }, type: { in: ["REEL", "FLYER"] } };
+  const [published, planned] = await Promise.all([
+    db.contentTask.groupBy({
+      by: ["clientId", "type"],
+      where: { ...inPlan, status: "PUBLISHED", publishedAt: instantWhere(month) },
+      _count: { _all: true },
+    }),
+    db.contentTask.groupBy({
+      by: ["clientId", "type"],
+      where: { ...inPlan, status: { in: OPEN_TASK_STATUSES }, ...calendarDateWhere("scheduledAt", month) },
+      _count: { _all: true },
+    }),
+  ]);
+  const total = (rows: typeof published, clientId: string, type: string) =>
+    rows.find((row) => row.clientId === clientId && row.type === type)?._count._all ?? 0;
+
+  return buildClientPace(
+    clients.map(({ monthlyReels, monthlyFlyers, ...client }) => ({
+      client,
+      plan: { reels: monthlyReels, flyers: monthlyFlyers },
+      published: { reels: total(published, client.id, "REEL"), flyers: total(published, client.id, "FLYER") },
+      planned: { reels: total(planned, client.id, "REEL"), flyers: total(planned, client.id, "FLYER") },
+    })),
+    now,
+  );
 }
 
 /**
- * Obtiene todos los datos del dashboard de Content Factory
+ * Datos del dashboard de Content Factory para la vista de la persona.
+ * `view` y `month` llegan de la URL: solo se aceptan valores permitidos.
  */
-export async function getContentDashboardData(): Promise<ApiResponse<DashboardData>> {
+export async function getContentDashboardData(
+  request: { view?: string; month?: string } = {},
+): Promise<ApiResponse<DashboardData>> {
   try {
     const actor = await requireActor("content.read");
-    const { auth } = await import("@/auth");
-    const session = await auth();
-
-    if (!session?.user?.id) {
-      return { success: false, error: "No autenticado" };
-    }
-
     const now = new Date();
-    const currentMonth = instantWhere(periodRange(currentPeriod(now)));
-    const twoDaysFromNow = addDays(now, 2);
+    const availableViews = await resolveViews(actor);
+    const view = pickFactoryView(availableViews, request.view);
+    const period = parsePeriod(request.month) ?? currentPeriod(now);
+    const month = periodRange(period);
+    const scope = viewScope(actor, view);
+    const activeClient = { client: { status: { not: "INACTIVE" } } };
+    // En edición manda la entrega; en publicación, el día en que sale la pieza.
+    const calendarField = view === "editor" ? "dueDate" : "scheduledAt";
+    const yesterday = new Date(now.getTime() - DAY_MS);
+    const weekAhead = new Date(now.getTime() + 8 * DAY_MS);
+    // Las métricas las carga administración, unos días después de publicar.
+    const metricsDue = { gte: new Date(now.getTime() - 30 * DAY_MS), lte: new Date(now.getTime() - 7 * DAY_MS) };
 
-    // Ejecutar todas las consultas en paralelo
-    const [
-      radarData,
-      clientsData,
-      tasksData,
-      nextShootsData,
-      shootsThisMonthCount,
-      warRoomTasks,
-      calendarShoots,
-      calendarTasks,
-    ] = await Promise.all([
-      // Radar: Conteo de tareas por estado
-      db.contentTask.groupBy({
-        by: ["status"],
-        where: taskScope(actor),
-        _count: {
-          id: true,
-        },
-      }),
-
-      // Clientes activos
-      db.client.findMany({
-        where: {
-          AND: [clientScope(actor)],
-          status: "ACTIVE",
-        },
-        select: {
-          id: true,
-          name: true,
-        },
-      }),
-
-      // Todas las tareas para calcular semáforo
+    const [taskRows, clientPace, nextShoots, calendarShoots, calendarTasks] = await Promise.all([
       db.contentTask.findMany({
         where: {
-          AND: [taskScope(actor)],
-          dueDate: currentMonth,
-          status: {
-            notIn: ["PAUSED", "CANCELLED", "REJECTED"],
-          },
-        },
-        select: {
-          id: true,
-          clientId: true,
-          status: true,
-        },
-      }),
-
-      // Próximos 5 rodajes (ordenados por fecha ascendente)
-      db.shoot.findMany({
-        where: {
-          AND: [shootScope(actor)],
-          status: "SCHEDULED",
-          startTime: {
-            gte: now,
-          },
-        },
-        take: 5,
-        include: {
-          client: true,
-          crew: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
-            },
-          },
-        },
-        orderBy: {
-          startTime: "asc",
-        },
-      }),
-
-      // Conteo de rodajes del mes actual
-      db.shoot.count({
-        where: {
-          AND: [shootScope(actor)],
-          startTime: currentMonth,
-        },
-      }),
-
-      // Sala de Guerra: Tareas atrasadas o urgentes (< 2 días) O tareas publicadas sin métricas (> 7 días)
-      // Estado NO debe ser PUBLISHED o CLIENT_APPROVED (excepto para tareas sin métricas)
-      db.contentTask.findMany({
-        where: {
-          AND: [taskScope(actor)],
+          AND: [scope, activeClient],
           OR: [
-            // Tareas urgentes/atrasadas
-            {
-              status: {
-                notIn: ["PUBLISHED", "CLIENT_APPROVED", "REVIEW_CLIENT", "PAUSED", "CANCELLED", "REJECTED"],
-              },
-              scheduledAt: {
-                lte: twoDaysFromNow,
-                not: null,
-              },
-            },
-            // Tareas publicadas sin métricas (más de 7 días)
-            {
-              status: "PUBLISHED",
-              publishedAt: {
-                lte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), // 7 días atrás
-              },
-              metrics: null,
-            },
+            { status: { in: OPEN_TASK_STATUSES } },
+            { status: "PUBLISHED", scheduledAt: { gte: yesterday, lt: weekAhead } },
+            ...(view === "general" ? [{ status: "PUBLISHED", publishedAt: metricsDue, metrics: null }] : []),
           ],
         },
-        include: {
-          client: true,
-          assignedEditor: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
-            },
-          },
-          assignedCommunity: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
-            },
-          },
-          metrics: {
-            select: {
-              id: true,
-            },
-          },
-        },
-        // Ordenar por prioridad primero, luego por scheduledAt
-        orderBy: [
-          {
-            priority: "asc", // Esto ordenará alfabéticamente: HIGH, LOW, MEDIUM, URGENT
-          },
-          {
-            scheduledAt: "asc",
-          },
-        ],
+        select: factoryTaskSelect,
       }),
-
-      // Calendario: Rodajes del mes actual
+      // Quien edita no decide qué se planifica: el ritmo por cliente no le aporta.
+      view === "editor" ? [] : loadClientPace(actor, now),
       db.shoot.findMany({
-        where: {
-          AND: [shootScope(actor)],
-          startTime: currentMonth,
-        },
-        include: {
-          client: true,
-        },
-        orderBy: {
-          startTime: "asc",
-        },
+        where: { AND: [shootScope(actor)], status: "SCHEDULED", startTime: { gte: now } },
+        take: 5,
+        select: shootSelect,
+        orderBy: { startTime: "asc" },
       }),
-
-      // Calendario: Tareas del mes actual con scheduledAt
+      db.shoot.findMany({
+        where: { AND: [shootScope(actor)], startTime: instantWhere(month) },
+        select: shootSelect,
+        orderBy: { startTime: "asc" },
+      }),
       db.contentTask.findMany({
         where: {
-          AND: [taskScope(actor)],
-          scheduledAt: currentMonth,
+          AND: [scope, activeClient, calendarDateWhere(calendarField, month)],
+          status: { in: [...OPEN_TASK_STATUSES, "PUBLISHED"] },
         },
-        include: {
-          client: true,
-          assignedEditor: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
-            },
-          },
-          assignedCommunity: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
-            },
-          },
+        select: {
+          id: true, title: true, type: true, status: true, dueDate: true, scheduledAt: true,
+          client: { select: clientSelect },
         },
-        orderBy: {
-          scheduledAt: "asc",
-        },
+        orderBy: { [calendarField]: "asc" },
       }),
     ]);
-
-    // Procesar Radar - Mapear estados según requerimientos
-    const radar = {
-      IDEA: 0,
-      SCRIPT: 0,
-      RECORDED: 0,
-      EDITING: 0,
-      REVIEW_CLIENT: 0,
-      CLIENT_APPROVED: 0,
-      PUBLISHED: 0,
-      shootsThisMonth: shootsThisMonthCount,
-    };
-
-    radarData.forEach((item) => {
-      const status = item.status;
-      // Mapear estados: IDEA, RECORDED, EDITING, REVIEW_CLIENT, CLIENT_APPROVED, PUBLISHED
-      if (status === "IDEA") {
-        radar.IDEA = item._count.id;
-      } else if (status === "SCRIPT") {
-        radar.SCRIPT = item._count.id;
-      } else if (status === "RECORDED") {
-        radar.RECORDED = item._count.id;
-      } else if (status === "EDITING") {
-        radar.EDITING = item._count.id;
-      } else if (status === "REVIEW_CLIENT") {
-        radar.REVIEW_CLIENT = item._count.id;
-      } else if (status === "CLIENT_APPROVED") {
-        radar.CLIENT_APPROVED = item._count.id;
-      } else if (status === "PUBLISHED") {
-        radar.PUBLISHED = item._count.id;
-      }
-    });
-
-    // Procesar Semáforo
-    const semaphore = clientsData.map((client) => {
-      const clientTasks = tasksData.filter(
-        (task) => task.clientId === client.id && !["PAUSED", "CANCELLED", "REJECTED"].includes(task.status)
-      );
-      const totalTasks = clientTasks.length;
-      const completedTasks = clientTasks.filter(
-        (task) => task.status === "PUBLISHED" || task.status === "APPROVED"
-      ).length;
-
-      // Determinar estado del semáforo
-      let status: "GREEN" | "YELLOW" | "RED";
-      if (totalTasks === 0) {
-        status = "GREEN";
-      } else {
-        const completionRate = completedTasks / totalTasks;
-        if (completionRate >= 0.8) {
-          status = "GREEN";
-        } else if (completionRate >= 0.5) {
-          status = "YELLOW";
-        } else {
-          status = "RED";
-        }
-      }
-
-      return {
-        clientId: client.id,
-        clientName: client.name,
-        totalTasks,
-        completedTasks,
-        status,
-      };
-    });
-
-    // Asegurar que warRoomTasks sea siempre un array
-    const warRoomTasksArray = Array.isArray(warRoomTasks) ? warRoomTasks : [];
-
-    // Filtrar Sala de Guerra: solo tareas cuya fecha ya pasó o es en < 2 días
-    const filteredTasks = warRoomTasksArray.filter((task) => {
-      if (!task.scheduledAt) return false;
-      return isBefore(task.scheduledAt, twoDaysFromNow) || isBefore(task.scheduledAt, now);
-    });
-
-    // Ordenar por prioridad: URGENT -> HIGH -> MEDIUM -> LOW
-    // Dentro de cada prioridad, ordenar por scheduledAt ascendente
-    const priorityOrder = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
-    const warRoom = filteredTasks
-      .map((task) => ({
-        id: task.id,
-        title: task.title,
-        type: task.type,
-        status: task.status,
-        priority: task.priority as "LOW" | "MEDIUM" | "HIGH" | "URGENT",
-        scheduledAt: task.scheduledAt,
-        publishedAt: task.publishedAt,
-        client: {
-          id: task.client.id,
-          name: task.client.name,
-          logo: task.client.logo,
-          color: task.client.color,
-        },
-        assignedTo: task.assignedEditor 
-          ? { id: task.assignedEditor.id, name: task.assignedEditor.name }
-          : task.assignedCommunity 
-            ? { id: task.assignedCommunity.id, name: task.assignedCommunity.name }
-            : null,
-        metrics: task.metrics,
-      }))
-      .sort((a, b) => {
-        const priorityA = priorityOrder[a.priority as keyof typeof priorityOrder] ?? 2;
-        const priorityB = priorityOrder[b.priority as keyof typeof priorityOrder] ?? 2;
-        
-        if (priorityA !== priorityB) {
-          return priorityA - priorityB;
-        }
-        
-        // Si tienen la misma prioridad, ordenar por scheduledAt
-        if (!a.scheduledAt || !b.scheduledAt) return 0;
-        return new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime();
-      });
 
     return {
       success: true,
       data: {
-        radar,
-        semaphore,
-        nextShoots: nextShootsData.map((shoot) => ({ ...shoot, client: operationalClient(shoot.client) })),
-        warRoom,
+        view,
+        availableViews,
+        now,
+        tasks: taskRows.map(({ clientFeedback, publishedAt, metrics, ...task }) => ({
+          ...task,
+          needsMetrics: view === "general" && metrics === null && publishedAt !== null && publishedAt <= metricsDue.lte,
+          pendingChanges: countPendingReviewEntries(clientFeedback),
+          latestChange: getLatestPendingReviewMessage(clientFeedback),
+        })),
+        clientPace,
+        nextShoots,
         calendar: {
-          shoots: calendarShoots.map((shoot) => ({ ...shoot, client: operationalClient(shoot.client) })),
-          tasks: calendarTasks.map((task) => ({ ...task, reviewToken: actor.role === "ADMIN" ? task.reviewToken : null,
-            client: operationalClient(task.client) })),
+          period,
+          shoots: calendarShoots,
+          tasks: calendarTasks.flatMap(({ dueDate, scheduledAt, ...task }) => {
+            const date = view === "editor" ? dueDate : scheduledAt;
+            return date ? [{ ...task, date }] : [];
+          }),
         },
       },
     };
   } catch (error) {
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Error al obtener datos del dashboard",
+      error: error instanceof Error ? error.message : "Error al obtener datos del dashboard",
     };
   }
 }
-

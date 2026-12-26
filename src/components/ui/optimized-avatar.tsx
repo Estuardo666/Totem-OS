@@ -29,7 +29,7 @@ const sizeMap = { sm: 24, md: 32, lg: 40 };
 const OPTIMIZABLE_HOST =
   /(^|\.)(utfs\.io|ufs\.sh|googleusercontent\.com|ggpht\.com|supabase\.co)$|^avatars\.githubusercontent\.com$|^avatar\.vercel\.sh$/;
 
-function canOptimize(src: string) {
+export function canOptimize(src: string) {
   if (src.startsWith("/")) return true;
   try {
     return OPTIMIZABLE_HOST.test(new URL(src).hostname);

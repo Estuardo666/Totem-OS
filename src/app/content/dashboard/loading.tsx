@@ -1,23 +1,16 @@
-import { PageHeaderSkeleton, MetricSkeleton, TableSkeleton } from "@/components/ui/skeletons-composite";
+import { PageHeaderSkeleton } from "@/components/ui/skeletons-composite";
+import { Skeleton } from "@/components/ui/skeleton";
 
+/** Misma silueta que el dashboard, para que nada salte al cargar. */
 export default function ContentDashboardLoading() {
   return (
-    <div className="container mx-auto p-3">
-      {/* Header */}
-      <div className="mb-6">
-        <PageHeaderSkeleton />
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+      <PageHeaderSkeleton />
+      <Skeleton className="h-44 rounded-2xl" />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Skeleton className="h-[28rem] rounded-2xl lg:col-span-2" />
+        <Skeleton className="h-72 rounded-2xl" />
       </div>
-
-      {/* KPIs Rápidos - 3 métricas */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <MetricSkeleton />
-        <MetricSkeleton />
-        <MetricSkeleton />
-      </div>
-
-      {/* Lista de Tareas/Contenidos */}
-      <TableSkeleton />
     </div>
   );
 }
-
