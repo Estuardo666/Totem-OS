@@ -18,6 +18,8 @@ export const authConfig = {
   pages: {
     signIn: "/sign-in",
     signOut: "/sign-in",
+    // Un acceso fallido vuelve a la pantalla de Totem, que explica qué pasó.
+    error: "/sign-in",
   },
   session: {
     strategy: "jwt" as const,

@@ -3,99 +3,24 @@
  * entrar una vez y los intentos que no deben entrar.
  */
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { registerHooks } from "node:module";
 import { beforeEach, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { browser, csrfToken, hasSession, ORIGIN, person, resetAuth, state } from "./fakes/auth-harness.mjs";
 
-process.env.AUTH_SECRET = randomBytes(32).toString("hex");
-process.env.GOOGLE_CLIENT_ID = "x";
-process.env.GOOGLE_CLIENT_SECRET = "x";
-delete process.env.RESEND_API_KEY;
-
-const ana = {
-  id: "ana", email: "ana@totem.test", name: "Ana", image: null, password: null, roleCode: "EDITOR", roleLegacy: "EDITOR",
-  specialty: "Editor", primaryColor: "#3b82f6", themeId: "default", catppuccinAccent: "mauve", emailVerified: null,
-};
-const state = (globalThis.__login = { tokens: [], buckets: new Map(), pushes: [], ip: "203.0.113.1" });
-const matches = (where) => (row) =>
-  row.identifier === where.identifier && (!where.token || row.token === where.token) && (!where.expires || row.expires > where.expires.gt);
-state.db = {
-  user: { findUnique: async ({ where }) => (where.email === ana.email || where.id === ana.id ? ana : null) },
-  verificationToken: {
-    create: async ({ data }) => void state.tokens.push(data),
-    findFirst: async ({ where }) => state.tokens.find(matches(where)) ?? null,
-    deleteMany: async ({ where }) => {
-      const kept = state.tokens.filter((row) => !matches(where)(row));
-      const count = state.tokens.length - kept.length;
-      state.tokens = kept;
-      return { count };
-    },
-  },
-  $transaction: (work) => Promise.all(work),
-  // El contador del límite: valores en el orden del INSERT (id, bucket, hash, ventana...).
-  $queryRaw: async ({ values }) => {
-    const key = values.slice(1, 4).join("|");
-    state.buckets.set(key, (state.buckets.get(key) ?? 0) + 1);
-    return [{ count: state.buckets.get(key) }];
-  },
-  $executeRaw: async () => 0,
-};
-
-const fake = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
-const FAKES = new Map([
-  ["@/lib/db", fake("export const db = globalThis.__login.db;")],
-  ["./db.ts", fake("export const db = globalThis.__login.db;")],
-  ["@/lib/system-push", fake("export const sendPushNotification = async (push) => { globalThis.__login.pushes.push(push); return { success: true }; };")],
-  ["next/headers", fake("export const headers = async () => new Headers({ 'x-forwarded-for': globalThis.__login.ip }); export const cookies = async () => ({});")],
-  ["@/lib/after-response", fake("export const runAfterResponse = async (label, work) => { await work(); };")],
-]);
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (FAKES.has(specifier)) return nextResolve(FAKES.get(specifier), context);
-    if (/^next\/(server|navigation|cache)$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
-    if (specifier.startsWith("@/") || (specifier.startsWith(".") && context.parentURL?.includes("/src/"))) {
-      const base = specifier.startsWith("@/") ? new URL(`../../src/${specifier.slice(2)}`, import.meta.url) : new URL(specifier, context.parentURL);
-      for (const path of [fileURLToPath(base), `${fileURLToPath(base)}.ts`]) {
-        if (existsSync(path) && path.endsWith(".ts")) return nextResolve(pathToFileURL(path).href, context);
-      }
-    }
-    return nextResolve(specifier, context);
-  },
-});
-
-// NextAuth registra cada acceso rechazado, y aquí casi todos deben serlo.
-const logError = console.error;
-console.error = (...args) => (String(args[0]).includes("[auth][") ? undefined : logError(...args));
-
-const { NextRequest } = await import("next/server.js");
-const { handlers } = await import("../../src/auth.ts");
 const { requestLoginCode } = await import("../../src/actions/login-code-actions.ts");
 const { consumeLoginCode, issueLoginCode } = await import("../../src/lib/login-code.ts");
-const { isInAppBrowser, safeCallbackPath } = await import("../../src/lib/sign-in-context.ts");
+const { isInAppBrowser, safeCallbackPath, signInErrorMessage } = await import("../../src/lib/sign-in-context.ts");
 
-const ORIGIN = "https://totem.test";
+const ana = person("ana");
+
 /** El mismo recorrido que hace `signIn("login-code")` en el navegador. */
 async function signIn(email, code) {
-  const csrf = await handlers.GET(new NextRequest(`${ORIGIN}/api/auth/csrf`));
-  const cookie = csrf.headers.getSetCookie().map((item) => item.split(";")[0]).join("; ");
-  const response = await handlers.POST(new NextRequest(`${ORIGIN}/api/auth/callback/login-code`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", "x-auth-return-redirect": "1", "x-forwarded-for": state.ip, cookie },
-    body: new URLSearchParams({ email, code, csrfToken: (await csrf.json()).csrfToken, callbackUrl: ORIGIN }),
-  }));
-  return response.headers.getSetCookie().some((item) => /session-token=[^;]{20,}/.test(item));
+  const request = browser();
+  return hasSession(await request("/api/auth/callback/login-code", { email, code, csrfToken: await csrfToken(request), callbackUrl: ORIGIN }));
 }
 const sentCode = () => state.pushes.at(-1).title.replace(/\D/g, "");
 const other = (code) => (code === "000000" ? "111111" : "000000");
 
-beforeEach(() => {
-  state.tokens = [];
-  state.pushes = [];
-  state.buckets.clear();
-  state.ip = "203.0.113.1";
-});
+beforeEach(() => resetAuth([ana]));
 
 test("el código llega por push y abre una sesión una sola vez", async () => {
   assert.deepEqual(await requestLoginCode(" ANA@totem.test "), { success: true, data: { byEmail: false } });
@@ -169,6 +94,12 @@ test("tras entrar solo se va a rutas propias", () => {
   for (const value of [undefined, "", "https://malo.test/x", "//malo.test", "/\\malo.test", "javascript:alert(1)", "http://["]) {
     assert.equal(safeCallbackPath(value), "/", String(value));
   }
+});
+
+test("un acceso fallido explica el motivo sin mostrar el código", () => {
+  assert.equal(signInErrorMessage(undefined), null);
+  assert.match(signInErrorMessage("google-no-access"), /no tiene acceso/);
+  assert.equal(signInErrorMessage("<script>"), "No se pudo iniciar sesión. Inténtalo de nuevo.");
 });
 
 test("reconoce los navegadores internos donde Google no deja entrar", () => {

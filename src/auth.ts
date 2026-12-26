@@ -12,6 +12,7 @@ import type { User } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { authConfig } from "./auth.config";
 import { checkRouteRateLimit, getClientIP } from "@/lib/api-rate-limiter";
+import { resolveGoogleUser } from "@/lib/google-sign-in";
 import { consumeLoginCode } from "@/lib/login-code";
 import { normalizeCanonicalRole, resolveRoleCode } from "@/lib/roles";
 
@@ -94,95 +95,21 @@ const nextAuth = NextAuth({
     }),
   ],
   callbacks: {
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       // Verificar que el usuario tenga email
       if (!user.email) {
         return false;
       }
 
-      // Si es autenticación con Google (OAuth), crear o actualizar el usuario en Prisma
-      if (account?.provider === "google" && user.email) {
-        try {
-          // Buscar si el usuario ya existe
-          let dbUser = await prisma.user.findUnique({
-            where: { email: user.email },
-          });
-
-          if (!dbUser) {
-            // Crear nuevo usuario si no existe (Prisma generará el ID automáticamente)
-            dbUser = await prisma.user.create({
-              data: {
-                email: user.email,
-                name: user.name || "",
-                image: user.image || null,
-                emailVerified: new Date(),
-                roleLegacy: "EDITOR", // Rol por defecto (Legacy)
-                roleCode: "EDITOR",
-                specialty: null, // Especialidad nula por defecto
-              },
-            });
-            console.log("✅ Usuario creado en Prisma:", user.email, "ID:", dbUser.id);
-          } else {
-            // Actualizar usuario existente con datos de Google
-            dbUser = await prisma.user.update({
-              where: { id: dbUser.id },
-              data: {
-                name: user.name || dbUser.name,
-                image: user.image || dbUser.image,
-                emailVerified: dbUser.emailVerified || new Date(),
-              },
-            });
-            console.log("✅ Usuario actualizado en Prisma:", user.email, "ID:", dbUser.id);
-          }
-
-          // Crear o actualizar Account para Google OAuth
-          if (account) {
-            await prisma.account.upsert({
-              where: {
-                provider_providerAccountId: {
-                  provider: account.provider,
-                  providerAccountId: account.providerAccountId,
-                },
-              },
-              update: {
-                access_token: account.access_token || null,
-                expires_at: account.expires_at || null,
-                id_token: account.id_token || null,
-                refresh_token: account.refresh_token || null,
-                scope: account.scope || null,
-                token_type: account.token_type || null,
-                type: account.type,
-              },
-              create: {
-                userId: dbUser.id,
-                provider: account.provider,
-                providerAccountId: account.providerAccountId,
-                type: account.type,
-                access_token: account.access_token || null,
-                expires_at: account.expires_at || null,
-                id_token: account.id_token || null,
-                refresh_token: account.refresh_token || null,
-                scope: account.scope || null,
-                token_type: account.token_type || null,
-              },
-            });
-            console.log("✅ Account creado/actualizado para:", user.email);
-          }
-
-          // Actualizar el user.id con el ID de Prisma para que el JWT tenga el ID correcto
-          user.id = dbUser.id;
-          // Asegurar que el rol esté en el objeto user para el callback jwt
-          const roleCode = resolveRoleCode({ roleCode: dbUser.roleCode, roleLegacy: dbUser.roleLegacy }) ?? "USER";
-          user.roleCode = roleCode;
-          user.role = roleCode;
-          user.specialty = dbUser.specialty || null;
-          user.primaryColor = dbUser.primaryColor || "#3b82f6";
-          user.themeId = dbUser.themeId === "catppuccin" ? "catppuccin" : "default";
-          user.catppuccinAccent = dbUser.catppuccinAccent;
-        } catch (error) {
-          console.error("❌ Error al crear/actualizar usuario:", error);
-          // Continuar con el login aunque haya error
-        }
+      if (account?.provider === "google") {
+        const result = await resolveGoogleUser(
+          { email: user.email, name: user.name, image: user.image, emailVerified: profile?.email_verified },
+          account,
+        );
+        if ("error" in result) return `/sign-in?error=${result.error}`;
+        // El JWT debe llevar el ID y el rol de Totem, no los de Google.
+        const roleCode = resolveRoleCode(result.user) ?? "USER";
+        Object.assign(user, sessionUser(result.user), { roleCode, role: roleCode });
       }
 
       // Para credentials, asegurar que el rol esté disponible
