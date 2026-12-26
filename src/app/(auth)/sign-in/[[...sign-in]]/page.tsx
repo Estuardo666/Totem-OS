@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { Skeleton } from "@/components/ui/skeleton";
+import { safeCallbackPath } from "@/lib/sign-in-context";
 import { getPublicBrandSettings, getLoginBackground } from "@/actions/admin-actions";
 
 const FALLBACK_LOGO = "https://utfs.io/f/NqZ6bO92fiLrsUO8ug8BUQnS2JwateHKzPxm4v83ydCfrjGT";
@@ -35,10 +36,10 @@ async function VisualPanel() {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string }>;
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const callbackUrl = params?.callbackUrl || "/";
+  const callbackUrl = safeCallbackPath([params?.callbackUrl].flat()[0]);
 
   return (
     <main className="grid min-h-dvh w-full self-stretch bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
