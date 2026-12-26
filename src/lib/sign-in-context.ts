@@ -21,3 +21,14 @@ const IN_APP_BROWSER =
 export function isInAppBrowser(userAgent: string): boolean {
   return IN_APP_BROWSER.test(userAgent);
 }
+
+const SIGN_IN_ERRORS: Record<string, string> = {
+  "google-no-access": "Esa cuenta de Google no tiene acceso a Totem. Pide a administración que te agregue con ese correo, o entra con otra cuenta.",
+  "google-failed": "No se pudo comprobar tu cuenta de Google. Inténtalo de nuevo.",
+};
+
+/** Mensaje para el `?error=` con que vuelve un acceso fallido. */
+export function signInErrorMessage(code: string | null | undefined): string | null {
+  if (!code) return null;
+  return SIGN_IN_ERRORS[code] ?? "No se pudo iniciar sesión. Inténtalo de nuevo.";
+}

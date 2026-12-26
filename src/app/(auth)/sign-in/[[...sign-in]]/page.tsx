@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { Skeleton } from "@/components/ui/skeleton";
-import { safeCallbackPath } from "@/lib/sign-in-context";
+import { safeCallbackPath, signInErrorMessage } from "@/lib/sign-in-context";
 import { getPublicBrandSettings, getLoginBackground } from "@/actions/admin-actions";
 
 const FALLBACK_LOGO = "https://utfs.io/f/NqZ6bO92fiLrsUO8ug8BUQnS2JwateHKzPxm4v83ydCfrjGT";
@@ -36,10 +36,11 @@ async function VisualPanel() {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+  searchParams: Promise<{ callbackUrl?: string | string[]; error?: string | string[] }>;
 }) {
   const params = await searchParams;
   const callbackUrl = safeCallbackPath([params?.callbackUrl].flat()[0]);
+  const error = signInErrorMessage([params?.error].flat()[0]);
 
   return (
     <main className="grid min-h-dvh w-full self-stretch bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -54,6 +55,9 @@ export default async function SignInPage({
             <h1 className="text-3xl font-semibold">Iniciar sesión</h1>
             <p className="text-sm text-muted-foreground">Accede al sistema operativo interno de Totem.</p>
           </div>
+          {error && (
+            <p role="alert" className="mb-6 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-foreground">{error}</p>
+          )}
           <div className="auth-enter [animation-delay:60ms]">
             <SignInForm callbackUrl={callbackUrl} />
           </div>
