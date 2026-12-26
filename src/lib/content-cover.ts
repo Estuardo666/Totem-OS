@@ -1,7 +1,7 @@
 /**
- * Portadas de reels. Nada se crea ni se programa: un reel abierto sin imagen y
- * sin marcar como hecha tiene su portada pendiente, así que cada reel nace con
- * ella y, si cambia la fecha de publicación, su entrega se mueve sola.
+ * Portadas de reels. Nada se crea ni se programa: desde que un reel está grabado,
+ * y mientras no tenga imagen ni se marque como hecha, su portada está pendiente.
+ * Si cambia la fecha de publicación, su entrega se mueve sola.
  */
 import type { AccessActor } from "./access-policy.ts";
 import { calendarDaysBetween } from "./finance-periods.ts";
@@ -10,7 +10,8 @@ import { calendarDaysBetween } from "./finance-periods.ts";
 export const COVER_LEAD_DAYS = 2;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const CLOSED_STATUSES = ["PUBLISHED", "PAUSED", "CANCELLED", "REJECTED"];
+/** Antes de grabar no hay material para la portada; publicado, ya salió con ella. */
+const COVER_STATUSES = ["RECORDED", "EDITING", "REVIEW_INTERNAL", "REVIEW_CLIENT", "CLIENT_APPROVED", "APPROVED"];
 
 export interface CoverTask {
   type: string;
@@ -24,9 +25,13 @@ export function isCoverReady(task: Pick<CoverTask, "coverImageUrl" | "coverReady
   return Boolean(task.coverImageUrl) || task.coverReadyAt !== null;
 }
 
-/** Un reel publicado ya no debe portada: si salió, la portada se hizo. */
+/** ¿Es un reel en una etapa en la que ya se le pide portada? */
+export function needsCover(task: Pick<CoverTask, "type" | "status">): boolean {
+  return task.type === "REEL" && COVER_STATUSES.includes(task.status);
+}
+
 export function isCoverPending(task: CoverTask): boolean {
-  return task.type === "REEL" && !CLOSED_STATUSES.includes(task.status) && !isCoverReady(task);
+  return needsCover(task) && !isCoverReady(task);
 }
 
 export function coverDueDate(task: Pick<CoverTask, "scheduledAt">): Date | null {
@@ -67,7 +72,7 @@ const NAMED = 3;
  */
 export function buildCoverReminder(reels: readonly CoverReminderReel[], now: Date): CoverReminder | null {
   const daysToPublish = (reel: CoverReminderReel) => calendarDaysBetween(now, reel.scheduledAt!);
-  const dated = reels.filter((reel) => reel.type === "REEL" && reel.scheduledAt !== null);
+  const dated = reels.filter((reel) => needsCover(reel) && reel.scheduledAt !== null);
   const tomorrow = dated.filter((reel) => daysToPublish(reel) === 1);
   const pending = dated
     .filter((reel) => isCoverPending(reel) && daysToPublish(reel) <= COVER_LEAD_DAYS)

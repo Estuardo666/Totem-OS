@@ -15,8 +15,12 @@ const reel = (overrides) => ({
   assignedEditor: null, assignedCommunity: null, clientName: "Café", ...overrides,
 });
 
-test("cada reel nace con la portada pendiente hasta subirla, marcarla o publicarlo", () => {
-  assert.equal(isCoverPending(reel({ status: "IDEA" })), true);
+test("la portada se pide desde Grabado hasta subirla, marcarla o publicar", () => {
+  assert.equal(isCoverPending(reel({ status: "IDEA" })), false);
+  assert.equal(isCoverPending(reel({ status: "SCRIPT" })), false);
+  for (const status of ["RECORDED", "EDITING", "REVIEW_CLIENT", "CLIENT_APPROVED"]) {
+    assert.equal(isCoverPending(reel({ status })), true, status);
+  }
   assert.equal(isCoverPending(reel({ coverImageUrl: "https://utfs.io/f/x" })), false);
   assert.equal(isCoverPending(reel({ coverReadyAt: now })), false);
   assert.equal(isCoverPending(reel({ status: "PUBLISHED" })), false);
@@ -40,11 +44,11 @@ test("la portada se puede subir aunque el reel ya esté aprobado", () => {
 });
 
 test("la cola Portadas junta todas las pendientes por fecha de publicación", () => {
-  const undated = reel({ status: "IDEA" });
+  const undated = reel({ status: "RECORDED" });
   const later = reel({ scheduledAt: day(28) });
   const today = reel({ status: "CLIENT_APPROVED", scheduledAt: day(18) });
   const late = reel({ scheduledAt: day(17) });
-  const tasks = [undated, later, today, late, reel({ coverReadyAt: now, scheduledAt: day(17) }), reel({ type: "STORY", scheduledAt: day(17) })];
+  const tasks = [undated, later, today, late, reel({ coverReadyAt: now, scheduledAt: day(17) }), reel({ type: "STORY", scheduledAt: day(17) }), reel({ status: "IDEA", scheduledAt: day(17) })];
   for (const view of ["general", "community", "editor"]) {
     const covers = buildQueue(view, tasks, now).find((group) => group.id === "covers");
     assert.deepEqual(covers.tasks.map((task) => task.id), [late.id, today.id, later.id, undated.id]);
@@ -64,6 +68,8 @@ test("el aviso dice cuántos reels salen mañana y qué portadas faltan", () => 
   assert.deepEqual(buildCoverReminder([ready(), missing, ready()], now), {
     title: "Mañana salen 3 reels, falta 1 portada", message: "Promo (Café)",
   });
+  // Una idea con fecha para mañana no va a salir: ni se cuenta ni se reclama.
+  assert.equal(buildCoverReminder([missing, reel({ status: "IDEA", scheduledAt: day(17) })], now).title, "Mañana sale 1 reel, falta 1 portada");
   const dueToday = reel({ title: "Testimonio", scheduledAt: day(18) });
   assert.deepEqual(buildCoverReminder([dueToday], now), { title: "Hoy toca 1 portada", message: "Testimonio (Café)" });
   const many = [17, 17, 18, 18, 18].map((value, index) => reel({ title: `T${index}`, scheduledAt: day(value) }));
