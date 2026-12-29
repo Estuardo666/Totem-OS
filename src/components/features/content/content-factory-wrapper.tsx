@@ -73,6 +73,10 @@ export function ContentFactoryWrapper({
     () => clients.filter((client) => client.status !== "INACTIVE"),
     [clients]
   );
+  const boardClients = useMemo(
+    () => activeClients.map(({ id, name, logo, color }) => ({ id, name, logo, color })),
+    [activeClients]
+  );
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentMonthValue = getCurrentMonthValue();
@@ -252,7 +256,7 @@ export function ContentFactoryWrapper({
           <KanbanBoard 
             tasks={filteredTasks} 
             users={users} 
-            clients={activeClients.map(c => ({ id: c.id, name: c.name, logo: c.logo, color: c.color }))}
+            clients={boardClients}
             isCompactView={isCompactView}
             onServerTasksSynced={setAllTasks}
             linkedTaskId={searchParams.get("task")}
@@ -264,7 +268,7 @@ export function ContentFactoryWrapper({
           <ContentCalendar 
             tasks={filteredTasks} 
             users={users} 
-            clients={activeClients.map(c => ({ id: c.id, name: c.name, logo: c.logo, color: c.color }))}
+            clients={boardClients}
           />
         </TabsContent>
 

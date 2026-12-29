@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { useSession } from "next-auth/react";
 import { resolveRoleCode } from "@/lib/roles";
 import { canEditAssignedTask } from "@/lib/access-policy";
@@ -69,7 +70,9 @@ interface TaskCardProps {
   clients?: Array<{ id: string; name: string; logo?: string | null }>;
 }
 
-export function TaskCard({ task, index, onCardClick, onOptimisticStatusChange, isCompactView = false, clients = [] }: TaskCardProps) {
+const NO_CLIENTS: NonNullable<TaskCardProps["clients"]> = [];
+
+export const TaskCard = memo(function TaskCard({ task, index, onCardClick, onOptimisticStatusChange, isCompactView = false, clients = NO_CLIENTS }: TaskCardProps) {
   const assignees = (task.status === "IDEA" || task.status === "SCRIPT"
     ? [task.assignedCommunity]
     : [task.assignedCommunity, task.assignedEditor]
@@ -269,4 +272,4 @@ export function TaskCard({ task, index, onCardClick, onOptimisticStatusChange, i
       )}
     </Draggable>
   );
-}
+});

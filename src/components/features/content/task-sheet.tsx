@@ -11,7 +11,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { subHours } from "date-fns";
 import { Loader2, Trash2 } from "lucide-react";
 import { updateContentTaskSchema, createContentTaskSchema, type UpdateContentTaskInput, type CreateContentTaskInput } from "@/schemas/content";
-import type { ContentTaskWithClient } from "@/actions/content-actions";
+import type { ContentTaskWithClient, CoverState } from "@/actions/content-actions";
 import { updateTask, deleteTask, createTask } from "@/actions/content-actions";
 import type { User } from "@prisma/client";
 import type { UserWithTaskCount } from "@/actions/user.actions";
@@ -148,9 +148,23 @@ interface TaskSheetProps {
   initialScheduledAt?: Date | string;
   initialDefaults?: Partial<CreateTaskFormValues>;
   disableClientSelector?: boolean;
+  /** La ficha ya está abierta y sus datos vienen en camino. */
+  loading?: boolean;
+  onCoverChange?: (taskId: string, cover: CoverState) => void;
 }
 
-export function TaskSheet({ task, open, onOpenChange, users, clients = [], initialScheduledAt, initialDefaults }: TaskSheetProps) {
+function TaskSheetSkeleton() {
+  return (
+    <div role="status" className="space-y-5">
+      <span className="sr-only">Cargando la tarea</span>
+      {["h-10", "h-52", "h-12", "h-12"].map((height, index) => (
+        <div key={index} className={`${height} animate-pulse rounded-xl bg-primary/[0.06] motion-reduce:animate-none`} />
+      ))}
+    </div>
+  );
+}
+
+export function TaskSheet({ task, open, onOpenChange, users, clients = [], initialScheduledAt, initialDefaults, loading = false, onCoverChange }: TaskSheetProps) {
   const { data: session } = useSession();
   const role = resolveRoleCode(session?.user) ?? "USER";
   const isAdmin = role === "ADMIN";
@@ -167,19 +181,23 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
     [clients, task]
   );
 
-  const isNewTask = !task;
+  const isNewTask = !task && !loading;
   
   const form = useForm<TaskFormValues>({
     resolver: zodResolver(isNewTask ? createContentTaskSchema : updateContentTaskSchema),
     defaultValues: buildTaskFormValues(task, initialScheduledAt, initialDefaults),
   });
 
+  // Los campos aparecen cuando ya tienen los valores de la tarea: si cambian con los
+  // selectores montados, estos los devuelven a "Sin asignar".
+  const [isFormReady, setIsFormReady] = useState(!loading);
   const feedbackValue = form.watch("clientFeedback");
 
   // Resetear el formulario cuando cambia la tarea o se abre para crear nueva
   useEffect(() => {
     form.reset(buildTaskFormValues(task, initialScheduledAt, initialDefaults));
-  }, [task, form, initialScheduledAt, initialDefaults]);
+    setIsFormReady(!loading);
+  }, [task, form, initialScheduledAt, initialDefaults, loading]);
 
   const onSubmit = async (data: TaskFormValues) => {
     startTransition(async () => {
@@ -320,7 +338,7 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
 
   return (
     <TooltipProvider>
-      <Dialog open={open && (Boolean(task) || isAdmin)} onOpenChange={onOpenChange}>
+      <Dialog open={open && (Boolean(task) || loading || isAdmin)} onOpenChange={onOpenChange}>
         <DialogContent className="flex min-h-0 max-h-[92vh] w-[95vw] max-w-3xl flex-col gap-3 overflow-hidden p-4 sm:w-[84vw] sm:p-5 md:w-[68vw] lg:w-[56vw] xl:w-[48vw]">
           <DialogHeader className="space-y-0.5 px-0 pb-2 pt-0 text-left sm:pb-3">
             <DialogTitle className="text-xl font-semibold leading-tight sm:text-2xl md:text-3xl">
@@ -332,7 +350,7 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
           </DialogHeader>
 
           <div className="flex-1 min-h-0 overflow-y-auto px-0 pb-3 pr-1 transition-[height,max-height] duration-500 ease-smooth will-change-[height] max-h-[calc(92vh-148px)] sm:pr-2">
-            <Form {...form}>
+            {loading || !isFormReady ? <TaskSheetSkeleton /> : <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 sm:space-y-5">
               <Tabs defaultValue="details" className="w-full">
             <TabsList className="grid h-10 w-full grid-cols-2">
@@ -342,7 +360,7 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
 
             {/* Tab Detalles */}
             <TabsContent value="details" className="mt-3 space-y-5 sm:mt-4 sm:space-y-6">
-              {task?.type === "REEL" && <TaskCover key={task.id} task={task} actor={{ userId: session?.user?.id ?? "", role }} />}
+              {task?.type === "REEL" && <TaskCover key={task.id} task={task} actor={{ userId: session?.user?.id ?? "", role }} onCoverChange={onCoverChange} />}
               {!isAdmin && task && <fieldset disabled={!canEdit || isPending} className="space-y-4">
                 <p className="text-sm text-muted-foreground">{task.title} · {task.client.name}</p>
                 <label className="block space-y-2"><span>Texto de la pieza</span>
@@ -721,7 +739,7 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
                 )}
               </div>
             </form>
-          </Form>
+          </Form>}
         </div>
       </DialogContent>
     </Dialog>

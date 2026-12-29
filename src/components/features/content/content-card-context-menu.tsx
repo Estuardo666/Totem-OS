@@ -252,7 +252,7 @@ export function ContentCardContextMenu({
             <ChevronDown
               className="ml-auto h-3.5 w-3.5"
               style={{
-                transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+                transition: "transform 160ms cubic-bezier(0.23, 1, 0.32, 1)",
                 transform: moveOpen ? "rotate(180deg)" : "rotate(0deg)",
               }}
             />
@@ -261,7 +261,7 @@ export function ContentCardContextMenu({
             style={{
               overflow: "hidden",
               maxHeight: moveOpen ? `${statuses.length * 36}px` : "0px",
-              transition: "max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+              transition: "max-height 160ms cubic-bezier(0.23, 1, 0.32, 1)",
             }}
           >
             <div className="border-l-2 border-muted ml-3 mr-1 pl-1">

@@ -41,7 +41,7 @@ export function ConditionalLayout({
 
   // Para todas las demás rutas, mostrar dashboard layout con sidebar y footer
   return (
-    <div className="flex min-h-screen flex-col bg-transparent overflow-x-hidden">
+    <div className="totem-app-root flex min-h-screen flex-col bg-transparent overflow-x-hidden">
       <div className="flex flex-1 overflow-x-hidden">
         {/* Sidebar anclado, solo desktop. Ancho expandido/icono vía --sidebar-w */}
         <div className="hidden md:block fixed left-0 top-0 h-full z-30 p-2">
