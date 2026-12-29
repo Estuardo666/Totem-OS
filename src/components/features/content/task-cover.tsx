@@ -1,7 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useId, useRef, useState } from "react";
 import { updateTaskCover, type ContentTaskWithClient, type CoverChange, type CoverState } from "@/actions/content-actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ToastAction } from "@/components/ui/toast";
@@ -12,25 +11,47 @@ import { shortDate } from "@/lib/content-factory";
 import { calendarDaysBetween } from "@/lib/finance-periods";
 import { CoverField } from "./cover-field";
 
-/** Portada dentro de la ficha. Se guarda al instante, sin esperar a "Guardar cambios". */
-export function TaskCover({ task, actor }: { task: ContentTaskWithClient; actor: AccessActor }) {
-  const router = useRouter();
+interface TaskCoverProps {
+  task: ContentTaskWithClient;
+  actor: AccessActor;
+  /** Avisa de cada cambio visible, para que la lista de detrás coincida con la ficha. */
+  onCoverChange?: (taskId: string, cover: CoverState) => void;
+}
+
+/** Portada dentro de la ficha. Se ve al instante y se guarda sola, sin "Guardar cambios". */
+export function TaskCover({ task, actor, onCoverChange }: TaskCoverProps) {
   const { toast } = useToast();
   const checkboxId = useId();
   const [now] = useState(() => new Date());
-  const [isPending, startTransition] = useTransition();
   const [cover, setCover] = useState<CoverState>({ coverImageUrl: task.coverImageUrl, coverReadyAt: task.coverReadyAt });
+  // Lo último que confirmó el servidor: a eso se vuelve si un cambio falla.
+  const confirmed = useRef(cover);
+  const lastRequest = useRef(0);
   const canEdit = canEditCover(actor, task);
 
+  const show = (next: CoverState) => {
+    setCover(next);
+    onCoverChange?.(task.id, next);
+  };
+
+  // La acción ya devuelve la página al día (revalidatePath): no se pide otra vez.
   const save = async (change: CoverChange): Promise<boolean> => {
-    const result = await updateTaskCover(task.id, change);
-    if (!result.success || !result.data) {
-      toast({ variant: "destructive", title: "No se guardó la portada", description: result.error });
-      return false;
-    }
-    setCover(result.data);
-    router.refresh();
-    return true;
+    const request = ++lastRequest.current;
+    show("image" in change
+      ? { coverImageUrl: change.image, coverReadyAt: null }
+      : { ...cover, coverReadyAt: change.ready ? new Date() : null });
+    const result = await updateTaskCover(task.id, change).catch(() => null);
+    const saved = result?.success ? result.data : undefined;
+    if (saved) confirmed.current = saved;
+    // Si mientras tanto hubo otro cambio, manda el más reciente.
+    if (request === lastRequest.current) show(confirmed.current);
+    if (saved) return true;
+    toast({
+      variant: "destructive",
+      title: "No se guardó la portada",
+      description: result?.error ?? "Revisa tu conexión e inténtalo de nuevo.",
+    });
+    return false;
   };
 
   const changeImage = async (image: string | null): Promise<boolean> => {
@@ -62,8 +83,7 @@ export function TaskCover({ task, actor }: { task: ContentTaskWithClient; actor:
           <Checkbox
             id={checkboxId}
             checked={cover.coverReadyAt !== null}
-            disabled={isPending}
-            onCheckedChange={(checked) => startTransition(async () => { await save({ ready: checked === true }); })}
+            onCheckedChange={(checked) => void save({ ready: checked === true })}
           />
           Ya está hecha
         </label>

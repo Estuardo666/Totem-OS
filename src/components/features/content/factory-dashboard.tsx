@@ -20,8 +20,9 @@ import { FactoryQueue } from "./factory-queue";
 import { FactoryWeek } from "./factory-week";
 import { NextShootWidget } from "./NextShootWidget";
 
-// La ficha pesa mucho más que el dashboard: se descarga al abrir la primera.
-const TaskSheet = dynamic(() => import("./task-sheet").then((module) => module.TaskSheet), { ssr: false });
+// La ficha pesa mucho más que el dashboard: se descarga aparte, cuando ya se ve todo.
+const loadTaskSheet = () => import("./task-sheet").then((module) => module.TaskSheet);
+const TaskSheet = dynamic(loadTaskSheet, { ssr: false });
 
 const QUEUE_TITLES: Record<FactoryView, string> = {
   general: "Producción",
@@ -46,21 +47,44 @@ export function FactoryDashboard({ data, actor, clients, monthSummary }: Factory
   const focus = view === "editor" ? pickFocus(groups, now) : null;
 
   const [openTask, setOpenTask] = useState<ContentTaskWithClient | null>(null);
+  const [isLoadingTask, setIsLoadingTask] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const lastRequest = useRef("");
+  useEffect(() => {
+    const timer = setTimeout(() => void loadTaskSheet().catch(() => undefined), 1000);
+    return () => clearTimeout(timer);
+  }, []);
 
   const open = async (taskId: string) => {
     lastRequest.current = taskId;
-    const [detail, directory] = await Promise.all([
-      getTaskDetail(taskId),
-      users.length > 0 ? null : getUsers(),
-    ]);
-    // Si ya se pidió otra ficha, esta respuesta llega tarde.
+    // La ficha se abre ya; sus datos la completan al llegar.
+    setOpenTask(null);
+    setIsLoadingTask(true);
+    const detail = await getTaskDetail(taskId).catch(() => null);
+    // Si se cerró o ya se pidió otra ficha, esta respuesta llega tarde.
     if (lastRequest.current !== taskId) return;
+    setIsLoadingTask(false);
+    if (!detail?.success || !detail.data) {
+      toast({ variant: "destructive", title: "No se pudo abrir la tarea", description: detail?.error ?? "Revisa tu conexión e inténtalo de nuevo." });
+      return;
+    }
+    setOpenTask(detail.data);
+    // Las acciones van en fila: el equipo se pide después para no retrasar la ficha,
+    // y solo lo usa quien puede cambiar los responsables.
+    if (users.length > 0 || actor.role !== "ADMIN") return;
+    const directory = await getUsers().catch(() => null);
     if (directory?.success && directory.data) setUsers(directory.data);
-    if (detail.success && detail.data) setOpenTask(detail.data);
-    else toast({ variant: "destructive", title: "No se pudo abrir la tarea", description: detail.error });
   };
+
+  const closeTask = () => {
+    lastRequest.current = "";
+    setIsLoadingTask(false);
+    setOpenTask(null);
+  };
+
+  // Mientras llega el equipo, los responsables de la tarea ya se ven con su nombre.
+  const sheetUsers = users.length > 0 ? users
+    : [openTask?.assignedEditor, openTask?.assignedCommunity].filter((person, index, all) => person && all.findIndex((other) => other?.id === person.id) === index) as User[];
 
   const move = async (task: FactoryTask, status: string): Promise<boolean> => {
     const setStatus = (value: string) =>
@@ -150,12 +174,15 @@ export function FactoryDashboard({ data, actor, clients, monthSummary }: Factory
 
       <FactoryCalendar view={view} calendar={calendar} now={now} onOpen={actions.onOpen} />
 
-      {openTask && (
+      {(openTask || isLoadingTask) && (
         <TaskSheet
           task={openTask}
+          loading={isLoadingTask}
           open
-          onOpenChange={(isOpen) => { if (!isOpen) setOpenTask(null); }}
-          users={users}
+          onOpenChange={(isOpen) => { if (!isOpen) closeTask(); }}
+          onCoverChange={(taskId, cover) =>
+            setTasks((current) => current.map((item) => (item.id === taskId ? { ...item, ...cover } : item)))}
+          users={sheetUsers}
           clients={clients}
         />
       )}

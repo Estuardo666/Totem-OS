@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { memo, useState, useEffect } from "react";
 import { Droppable, DroppableProvided, DroppableStateSnapshot } from "@hello-pangea/dnd";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,9 @@ interface KanbanColumnProps {
   clients?: Array<{ id: string; name: string; logo?: string | null }>;
 }
 
-export function KanbanColumn({ status, label, tasks, onCardClick, optimisticPublish, onPromoteTask, onOptimisticStatusChange, isCompactView = false, clients = [] }: KanbanColumnProps) {
+const NO_CLIENTS: NonNullable<KanbanColumnProps["clients"]> = [];
+
+export const KanbanColumn = memo(function KanbanColumn({ status, label, tasks, onCardClick, optimisticPublish, onPromoteTask, onOptimisticStatusChange, isCompactView = false, clients = NO_CLIENTS }: KanbanColumnProps) {
   const [isTransitioning, setIsTransitioning] = useState(false);
   const toneClasses = kanbanColumnToneClasses[status] ?? kanbanColumnToneClasses.IDEA!;
 
@@ -114,4 +116,4 @@ export function KanbanColumn({ status, label, tasks, onCardClick, optimisticPubl
       </div>
     </div>
   );
-}
+});

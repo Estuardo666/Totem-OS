@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { resolveRoleCode } from "@/lib/roles";
 import { assertTaskChanges } from "@/lib/access-policy";
-import { useState, useEffect, useOptimistic, useRef, startTransition } from "react";
+import { useState, useEffect, useMemo, useOptimistic, useRef, startTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import Pusher from "pusher-js";
@@ -75,7 +75,9 @@ function applyOptimisticTaskStatusChange(
   return nextTask;
 }
 
-export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompactView = false, clientId, onServerTasksSynced, linkedTaskId, onLinkedTaskClosed }: KanbanBoardProps) {
+const NO_CLIENTS: NonNullable<KanbanBoardProps["clients"]> = [];
+
+export function KanbanBoard({ tasks: initialTasks, users, clients = NO_CLIENTS, isCompactView = false, clientId, onServerTasksSynced, linkedTaskId, onLinkedTaskClosed }: KanbanBoardProps) {
   const { data: session } = useSession();
   const actor = { userId: session?.user?.id ?? "", role: resolveRoleCode(session?.user) ?? "USER" };
   const { toast } = useToast();
@@ -764,14 +766,30 @@ export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompac
   };
 
   // Filtrar tareas por estado (usando optimisticTasks si existe)
-  const tasksByStatus = KANBAN_COLUMNS.reduce(
+  const tasksByStatus = useMemo(() => KANBAN_COLUMNS.reduce(
     (acc, column) => {
       acc[column.status] = optimisticTasks.filter((task) => task.status === column.status ||
         (column.status === "REVIEW_CLIENT" && task.status === "REVIEW_INTERNAL"));
       return acc;
     },
     {} as Record<ContentTaskStatus, ContentTaskWithClient[]>
-  );
+  ), [optimisticTasks]);
+
+  // Las columnas reciben siempre las mismas funciones, que leen lo último: así
+  // abrir una ficha o desplazarse no vuelve a dibujar todas las tarjetas.
+  const latestActions = useRef({ optimisticPublish, promoteTask, handleOptimisticStatusChange });
+  useEffect(() => {
+    latestActions.current = { optimisticPublish, promoteTask, handleOptimisticStatusChange };
+  });
+  const [columnActions] = useState(() => ({
+    open: (task: ContentTaskWithClient) => {
+      setSelectedTask(task);
+      setIsSheetOpen(true);
+    },
+    publish: (taskId: string) => latestActions.current.optimisticPublish(taskId),
+    promote: (taskId: string) => latestActions.current.promoteTask(taskId),
+    changeStatus: (taskId: string, status: ContentTaskStatus) => latestActions.current.handleOptimisticStatusChange(taskId, status),
+  }));
 
   const taskCountsByStatus = KANBAN_COLUMNS.reduce(
     (acc, column) => {
@@ -897,13 +915,10 @@ export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompac
                 status={column.status}
                 label={column.label}
                 tasks={columnTasks}
-                onCardClick={(task) => {
-                  setSelectedTask(task);
-                  setIsSheetOpen(true);
-                }}
-                optimisticPublish={optimisticPublish}
-                onPromoteTask={promoteTask}
-                onOptimisticStatusChange={handleOptimisticStatusChange}
+                onCardClick={columnActions.open}
+                optimisticPublish={columnActions.publish}
+                onPromoteTask={columnActions.promote}
+                onOptimisticStatusChange={columnActions.changeStatus}
                 isCompactView={isCompactView}
                 clients={clients}
               />
@@ -923,6 +938,8 @@ export function KanbanBoard({ tasks: initialTasks, users, clients = [], isCompac
             onLinkedTaskClosed?.();
           }
         }}
+        onCoverChange={(taskId, cover) =>
+          setTasks((prev) => prev.map((task) => (task.id === taskId ? { ...task, ...cover } : task)))}
         users={users}
         clients={clients}
       />
