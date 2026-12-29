@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -414,39 +415,37 @@ export default function DetalleFacturaPage() {
       )}
 
       {/* Modal Anular */}
-      {showAnular && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <Card className="w-full max-w-md">
-            <CardHeader>
-              <CardTitle>Anular Factura {factura.secuencial}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Se generará una Nota de Crédito Electrónica que se enviará al SRI.
-                La factura quedará marcada como ANULADA.
-              </p>
-              <div className="space-y-2">
-                <Label>Motivo de anulación</Label>
-                <Textarea
-                  value={motivoAnulacion}
-                  onChange={(e) => setMotivoAnulacion(e.target.value)}
-                  placeholder="Describa el motivo de la anulación (mínimo 5 caracteres)"
-                  rows={3}
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setShowAnular(false)}>
-                  Cancelar
-                </Button>
-                <Button variant="destructive" onClick={handleAnular} disabled={anulando}>
-                  {anulando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Ban className="mr-2 h-4 w-4" />}
-                  {anulando ? "Procesando..." : "Anular factura"}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <Dialog open={showAnular} onOpenChange={(open) => !anulando && setShowAnular(open)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Anular Factura {factura.secuencial}</DialogTitle>
+            <DialogDescription>
+              Se generará una Nota de Crédito Electrónica que se enviará al SRI.
+              La factura quedará marcada como ANULADA.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Motivo de anulación</Label>
+              <Textarea
+                value={motivoAnulacion}
+                onChange={(e) => setMotivoAnulacion(e.target.value)}
+                placeholder="Describa el motivo de la anulación (mínimo 5 caracteres)"
+                rows={3}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setShowAnular(false)}>
+                Cancelar
+              </Button>
+              <Button variant="destructive" onClick={handleAnular} disabled={anulando}>
+                {anulando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Ban className="mr-2 h-4 w-4" />}
+                {anulando ? "Procesando..." : "Anular factura"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

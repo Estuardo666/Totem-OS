@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
@@ -46,10 +47,11 @@ interface EditInvoiceDialogProps {
 }
 
 export function EditInvoiceDialog({
-  invoice,
+  invoice: current,
   open,
   onOpenChange,
 }: EditInvoiceDialogProps) {
+  const invoice = useWhileClosing(current, open);
   const router = useRouter();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);

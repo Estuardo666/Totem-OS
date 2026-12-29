@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { format } from "date-fns";
 import { Loader2, Calendar, MapPin, Users, ChevronDown, ChevronUp, User as UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export function ShootingForm({
   open,
   onOpenChange,
   clients,
-  shooting,
+  shooting: current,
   onCreated,
   initialTitle,
   initialNotes,
@@ -55,6 +56,7 @@ export function ShootingForm({
   initialStartTime,
   initialEndTime,
 }: ShootingFormProps) {
+  const shooting = useWhileClosing(current, open);
   const router = useRouter();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
@@ -157,7 +159,7 @@ export function ShootingForm({
   }, [open, shooting, initialTitle, initialDate, initialClientId, initialNotes, initialStartTime, initialEndTime]);
 
   useEffect(() => {
-    if (shooting) {
+    if (shooting && open) {
       setTitle(shooting.title);
       setDate(format(new Date(shooting.startTime), "yyyy-MM-dd"));
       setStartTime(format(new Date(shooting.startTime), "HH:mm"));

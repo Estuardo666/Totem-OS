@@ -2,6 +2,7 @@
 
 import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { saveClientMonthlyClosure, type ClientMonthlyClosurePageData } from "@/actions/finance-actions";
@@ -61,10 +62,11 @@ export function getClosureLabel(status: ClientMonthlyClosureInput["accrualStatus
 export function MonthlyCloseDialog({
   open,
   onOpenChange,
-  item,
+  item: current,
   year,
   month,
 }: MonthlyCloseDialogProps) {
+  const item = useWhileClosing(current, open);
   const router = useRouter();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
@@ -77,8 +79,8 @@ export function MonthlyCloseDialog({
   const currentStatus = form.watch("accrualStatus");
 
   useEffect(() => {
-    form.reset(getInitialValues(item, year, month));
-  }, [form, item, year, month]);
+    if (open) form.reset(getInitialValues(item, year, month));
+  }, [form, item, year, month, open]);
 
   useEffect(() => {
     if (currentStatus === "NONE") {

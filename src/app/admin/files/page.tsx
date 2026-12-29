@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -52,6 +53,7 @@ export default function UploadThingFilesPage() {
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
   const [previewFile, setPreviewFile] = useState<UploadThingFile | null>(null);
+  const shownFile = useWhileClosing(previewFile, previewFile !== null);
 
   const isImageFile = (url: string | undefined): boolean => {
     if (!url) return false;
@@ -440,13 +442,13 @@ export default function UploadThingFilesPage() {
       <Dialog open={!!previewFile} onOpenChange={(open) => !open && setPreviewFile(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>{previewFile?.name}</DialogTitle>
+            <DialogTitle>{shownFile?.name}</DialogTitle>
           </DialogHeader>
-          {previewFile && isImageFile(previewFile.url) && previewFile.url && (
+          {shownFile && isImageFile(shownFile.url) && shownFile.url && (
             <div className="relative w-full aspect-auto max-h-[500px]">
               <Image
-                src={previewFile.url}
-                alt={previewFile.name || "Preview"}
+                src={shownFile.url}
+                alt={shownFile.name || "Preview"}
                 width={800}
                 height={600}
                 className="w-full h-auto rounded-lg object-contain"
@@ -457,22 +459,22 @@ export default function UploadThingFilesPage() {
             <Button
               variant="outline"
               onClick={() => {
-                if (previewFile?.url) {
-                  copyToClipboard(previewFile.url);
+                if (shownFile?.url) {
+                  copyToClipboard(shownFile.url);
                 }
               }}
-              disabled={!previewFile?.url}
+              disabled={!shownFile?.url}
             >
               <Copy className="mr-2 h-4 w-4" />
               Copiar URL
             </Button>
             <Button
               onClick={() => {
-                if (previewFile?.url) {
-                  window.open(previewFile.url, "_blank", "noopener,noreferrer");
+                if (shownFile?.url) {
+                  window.open(shownFile.url, "_blank", "noopener,noreferrer");
                 }
               }}
-              disabled={!previewFile?.url}
+              disabled={!shownFile?.url}
             >
               <ExternalLink className="mr-2 h-4 w-4" />
               Abrir en nueva pestaña

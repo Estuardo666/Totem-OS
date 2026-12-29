@@ -16,6 +16,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { OptimizedAvatar } from "@/components/ui/optimized-avatar";
 import { matchesSearch } from "@/lib/client-search";
 import { cn } from "@/lib/utils";
+import { useOpenCount, useWhileClosing } from "@/hooks/use-while-closing";
 import { EditClientDialog } from "./edit-client-dialog";
 import { ClientCardContextMenu } from "./client-card-context-menu";
 import { formatCurrency } from "@/lib/currency-format";
@@ -110,6 +111,11 @@ export function ClientList({ clients, isAdmin, canEditClient = false, users }: C
     });
   }, [clients, normalizedQuery, statusFilter]);
 
+  const editingClient = editingClientId ? clients.find((c) => c.id === editingClientId) : undefined;
+  const isEditing = Boolean(editingClient);
+  const shownClient = useWhileClosing(editingClient, isEditing);
+  const editCount = useOpenCount(isEditing);
+
   if (clients.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl bg-card px-6 py-16 text-center">
@@ -118,8 +124,6 @@ export function ClientList({ clients, isAdmin, canEditClient = false, users }: C
       </div>
     );
   }
-
-  const editingClient = editingClientId ? clients.find((c) => c.id === editingClientId) : undefined;
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -187,11 +191,12 @@ export function ClientList({ clients, isAdmin, canEditClient = false, users }: C
         </div>
       )}
 
-      {editingClient && (
+      {shownClient && (
         <EditClientDialog
-          client={editingClient}
-          open
-          onOpenChange={(open) => setEditingClientId(open ? editingClient.id : null)}
+          key={editCount}
+          client={shownClient}
+          open={isEditing}
+          onOpenChange={(open) => setEditingClientId(open ? shownClient.id : null)}
           users={users}
         />
       )}

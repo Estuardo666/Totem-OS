@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { CheckCircle2, CornerDownRight, MessageSquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -54,6 +55,7 @@ const toBorderColor50 = (rawColor?: string) => {
 
 function AttachmentList({ attachments }: { attachments: TaskReviewAttachment[] }) {
   const [previewImage, setPreviewImage] = useState<TaskReviewAttachment | null>(null);
+  const shownImage = useWhileClosing(previewImage, previewImage !== null);
 
   if (attachments.length === 0) return null;
 
@@ -96,11 +98,11 @@ function AttachmentList({ attachments }: { attachments: TaskReviewAttachment[] }
       <Dialog open={Boolean(previewImage)} onOpenChange={(isOpen) => (!isOpen ? setPreviewImage(null) : undefined)}>
         <DialogContent className="w-[94vw] max-w-4xl rounded-2xl border border-border/60 bg-background p-2 sm:p-3">
           <DialogHeader className="sr-only">
-            <DialogTitle>{previewImage?.label || "Vista previa de imagen"}</DialogTitle>
+            <DialogTitle>{shownImage?.label || "Vista previa de imagen"}</DialogTitle>
           </DialogHeader>
-          {previewImage ? (
+          {shownImage ? (
             <div className="overflow-hidden rounded-xl bg-muted/20">
-              <img src={previewImage.url} alt={previewImage.label} className="max-h-[78vh] w-full object-contain" />
+              <img src={shownImage.url} alt={shownImage.label} className="max-h-[78vh] w-full object-contain" />
             </div>
           ) : null}
         </DialogContent>

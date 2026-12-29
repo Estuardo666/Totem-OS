@@ -47,11 +47,8 @@ export function UsersDataTable({ users }: UsersDataTableProps) {
   };
 
   const handleSheetChange = (open: boolean) => {
+    // El usuario se conserva al cerrar: sin él, el panel desaparece sin animación.
     setIsSheetOpen(open);
-    if (!open) {
-      // Pequeño delay para evitar flickering visual al cerrar
-      setTimeout(() => setEditingUser(null), 200);
-    }
   };
 
   const handleDelete = async (userId: string, userName: string) => {

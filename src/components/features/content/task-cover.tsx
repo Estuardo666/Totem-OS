@@ -9,6 +9,7 @@ import type { AccessActor } from "@/lib/access-policy";
 import { canEditCover, coverDueDate, isCoverPending, isCoverReady } from "@/lib/content-cover";
 import { shortDate } from "@/lib/content-factory";
 import { calendarDaysBetween } from "@/lib/finance-periods";
+import { isStaleVersionError, STALE_VERSION_MESSAGE } from "@/lib/stale-version";
 import { CoverField } from "./cover-field";
 
 interface TaskCoverProps {
@@ -40,8 +41,8 @@ export function TaskCover({ task, actor, onCoverChange }: TaskCoverProps) {
     show("image" in change
       ? { coverImageUrl: change.image, coverReadyAt: null }
       : { ...cover, coverReadyAt: change.ready ? new Date() : null });
-    const result = await updateTaskCover(task.id, change).catch(() => null);
-    const saved = result?.success ? result.data : undefined;
+    const result = await updateTaskCover(task.id, change).catch((error: unknown) => ({ success: false as const, data: undefined, error: isStaleVersionError(error) ? STALE_VERSION_MESSAGE : undefined }));
+    const saved = result.success ? result.data : undefined;
     if (saved) confirmed.current = saved;
     // Si mientras tanto hubo otro cambio, manda el más reciente.
     if (request === lastRequest.current) show(confirmed.current);
@@ -49,7 +50,7 @@ export function TaskCover({ task, actor, onCoverChange }: TaskCoverProps) {
     toast({
       variant: "destructive",
       title: "No se guardó la portada",
-      description: result?.error ?? "Revisa tu conexión e inténtalo de nuevo.",
+      description: result.error ?? "Revisa tu conexión e inténtalo de nuevo.",
     });
     return false;
   };

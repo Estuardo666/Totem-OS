@@ -4,6 +4,7 @@ import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { ClientAvatar } from "@/components/shared/client-avatar";
 import { Input } from "@/components/ui/input";
+import { ExitGhost } from "@/components/ui/exit-ghost";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { selectTriggerClassName } from "@/components/ui/select";
 import { matchesSearch, searchClients } from "@/lib/client-search";
@@ -160,7 +161,7 @@ export const ClientSelect = React.forwardRef<HTMLButtonElement, ClientSelectProp
         sideOffset={6}
         collisionPadding={12}
         aria-label="Elegir cliente"
-        // Se cierra al instante: durante una animación de salida, el resto no admite clics.
+        // Se cierra al instante para devolver los clics; ExitGhost pone la animación de salida.
         className="flex data-[state=closed]:!animate-none max-h-[min(24rem,var(--radix-popover-content-available-height))] w-[max(16rem,var(--radix-popover-trigger-width))] max-w-[calc(100vw-1.5rem)] flex-col border-0 p-2 shadow-[0_24px_64px_-16px_rgba(16,16,20,0.28),0_2px_6px_rgba(16,16,20,0.06)]"
         onOpenAutoFocus={(event) => {
           // Con el dedo no se abre el teclado hasta tocar el buscador.
@@ -168,6 +169,7 @@ export const ClientSelect = React.forwardRef<HTMLButtonElement, ClientSelectProp
           (window.matchMedia(DESKTOP).matches ? inputRef.current : contentRef.current)?.focus();
         }}
       >
+        <ExitGhost />
         <Input
           ref={inputRef}
           value={query}

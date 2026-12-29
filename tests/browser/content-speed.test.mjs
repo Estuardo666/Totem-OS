@@ -18,7 +18,7 @@ const mock = `
   const session = { data: { user: { id: "cuser00000", role: "ADMIN", name: "Ana Rojas" } } };
   const router = { refresh() { window.__refreshed = (window.__refreshed ?? 0) + 1; } };
   const params = new URLSearchParams();
-  const toast = (message) => { (window.__toasts ??= []).push(message.title); };
+  const toast = (message) => { (window.__toasts ??= []).push(message.title); (window.__descriptions ??= []).push(message.description); };
   const toaster = { toast };
   const api = {
     useSession: () => session,
@@ -30,6 +30,7 @@ const mock = `
       ? { success: false, error: "Tarea no disponible" } : { success: true, data: window.__detail }), ${SERVER_DELAY})),
     getUsers: async () => ({ success: true, data: window.__users }),
     updateTaskCover: (id, change) => {
+      if (window.__coverStale) return Promise.reject(new Error('Server Action "60250dc8" was not found on the server.'));
       (window.__covers ??= []).push(change);
       return new Promise((resolve) => setTimeout(() => resolve(window.__coverFails
         ? { success: false, error: "Sin conexión" }
@@ -178,6 +179,12 @@ test("abrir una tarea no vuelve a dibujar el tablero y la portada se marca sin e
     assert.equal(await checkbox.getAttribute("aria-checked"), "false");
     assert.equal(await card.getByText("Falta portada").count(), 1);
     assert.equal(await page.evaluate(() => window.__refreshed), undefined);
+
+    // Pestaña de antes de un despliegue: la acción ya no existe. Lo explica y la ficha sigue ahí.
+    await page.evaluate(() => { window.__coverStale = true; });
+    await checkbox.click();
+    await page.waitForFunction(() => window.__descriptions?.at(-1)?.includes("versión nueva"));
+    assert.equal(await checkbox.getAttribute("aria-checked"), "false");
     await closeAll(page, '[role="dialog"]');
 
     // Con un menú abierto, el clic fuera solo lo cierra: no abre la tarjeta de debajo.
