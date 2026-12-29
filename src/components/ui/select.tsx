@@ -5,6 +5,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn, withoutShape } from "@/lib/utils";
+import { ExitGhost } from "./exit-ghost";
 
 const Select = SelectPrimitive.Root;
 
@@ -78,7 +79,6 @@ const SelectContent = React.forwardRef<
       className={cn(
         "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-md",
         "data-[state=open]:animate-scaleIn",
-        "data-[state=closed]:animate-scaleOut data-[state=closed]:pointer-events-none data-[state=closed]:opacity-0",
         position === "popper" &&
           "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
         className
@@ -87,6 +87,7 @@ const SelectContent = React.forwardRef<
       onCloseAutoFocus={(e) => e.preventDefault()}
       {...props}
     >
+      <ExitGhost />
       <SelectScrollUpButton />
       <SelectPrimitive.Viewport
         className={cn(

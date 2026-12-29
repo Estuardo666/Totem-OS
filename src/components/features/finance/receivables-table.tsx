@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { calendarPeriod, ecuadorCalendarDate, formatCalendarDay, periodLabel } from "@/lib/finance-periods";
 import { Check, MessageCircle, Loader2 } from "lucide-react";
 import {
@@ -67,6 +68,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
   const { toast } = useToast();
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [payingItem, setPayingItem] = useState<Receivable | null>(null);
+  const shownItem = useWhileClosing(payingItem, payingItem !== null);
   const [payAmount, setPayAmount] = useState("");
   const [payDate, setPayDate] = useState("");
   const [query, setQuery] = useState("");
@@ -318,11 +320,11 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Registrar pago</DialogTitle>
-            <DialogDescription>{payingItem?.description}</DialogDescription>
+            <DialogDescription>{shownItem?.description}</DialogDescription>
           </DialogHeader>
-          {payingItem && (
+          {shownItem && (
             <div className="space-y-4">
-              {payingItem.sourceType === "RECURRING" && (
+              {shownItem.sourceType === "RECURRING" && (
                 <div className="space-y-2">
                   <Label htmlFor="pay-amount">Monto pagado ($)</Label>
                   <div className="flex gap-2">
@@ -332,7 +334,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => setPayAmount((payingItem.amount * ratio).toFixed(2))}
+                        onClick={() => setPayAmount((shownItem.amount * ratio).toFixed(2))}
                       >
                         {ratio * 100}%
                       </Button>
@@ -346,7 +348,7 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
                     value={payAmount}
                     onChange={(e) => setPayAmount(e.target.value)}
                   />
-                  {parseFloat(payAmount) < payingItem.amount - 0.005 && (
+                  {parseFloat(payAmount) < shownItem.amount - 0.005 && (
                     <p className="text-xs text-muted-foreground">
                       Abono parcial: el saldo restante seguirá en Por Cobrar.
                     </p>
@@ -362,11 +364,11 @@ export function ReceivablesTable({ transactions }: ReceivablesTableProps) {
                   onChange={(e) => setPayDate(e.target.value)}
                 />
               </div>
-              {payingItem.sourceType === "RECURRING" && (
+              {shownItem.sourceType === "RECURRING" && (
                 <p className="text-xs text-muted-foreground">
                   Se registra como ingreso devengado de{" "}
                   <span className="font-medium text-foreground">
-                    {periodLabel(calendarPeriod(new Date(payingItem.date)))}
+                    {periodLabel(calendarPeriod(new Date(shownItem.date)))}
                   </span>
                   , cobrado en la fecha indicada.
                 </p>

@@ -2,11 +2,14 @@
 
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { claimStaleReload, isStaleVersionError } from '@/lib/stale-version';
 
 export default function GlobalError({ error, reset }) {
   useEffect(() => {
     // Log the error to an error reporting service
     console.error('Global error:', error);
+    // Pestaña de antes de un despliegue: al recargar se obtiene la versión nueva.
+    if (isStaleVersionError(error) && claimStaleReload(window.sessionStorage, Date.now())) window.location.reload();
   }, [error]);
 
   return (

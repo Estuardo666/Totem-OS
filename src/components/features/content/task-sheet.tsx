@@ -6,6 +6,7 @@ import { canEditAssignedTask, editorNextStatuses } from "@/lib/access-policy";
 import { useState, useEffect, useMemo, useTransition } from "react";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
+import { useOpenCount, useWhileClosing } from "@/hooks/use-while-closing";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { subHours } from "date-fns";
@@ -164,7 +165,13 @@ function TaskSheetSkeleton() {
   );
 }
 
-export function TaskSheet({ task, open, onOpenChange, users, clients = [], initialScheduledAt, initialDefaults, loading = false, onCoverChange }: TaskSheetProps) {
+/** Cada apertura empieza de cero, y al cerrar conserva la tarea hasta que termina la animación. */
+export function TaskSheet(props: TaskSheetProps) {
+  const shown = useWhileClosing(props, props.open);
+  return <TaskSheetDialog key={useOpenCount(props.open)} {...shown} open={props.open} onOpenChange={props.onOpenChange} />;
+}
+
+function TaskSheetDialog({ task, open, onOpenChange, users, clients = [], initialScheduledAt, initialDefaults, loading = false, onCoverChange }: TaskSheetProps) {
   const { data: session } = useSession();
   const role = resolveRoleCode(session?.user) ?? "USER";
   const isAdmin = role === "ADMIN";
@@ -322,9 +329,6 @@ export function TaskSheet({ task, open, onOpenChange, users, clients = [], initi
       setIsDeleting(false);
     }
   };
-
-  // Si es una nueva tarea y no hay initialScheduledAt, no mostrar el sheet
-  if (!task && !initialScheduledAt && !open) return null;
 
   // Función helper para obtener las iniciales de un usuario
   const getUserInitials = (name: string) => {

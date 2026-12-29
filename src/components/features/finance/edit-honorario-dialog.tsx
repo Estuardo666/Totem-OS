@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
@@ -61,10 +62,11 @@ interface EditHonorarioDialogProps {
 }
 
 export function EditHonorarioDialog({
-  transaction,
+  transaction: current,
   open,
   onOpenChange,
 }: EditHonorarioDialogProps) {
+  const transaction = useWhileClosing(current, open);
   const router = useRouter();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);

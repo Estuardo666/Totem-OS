@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useWhileClosing } from "@/hooks/use-while-closing";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -82,6 +83,7 @@ export default function ConfiguracionFacturacionPage() {
     matchesSearch(`${c.name} ${c.razonSocial ?? ""} ${c.numeroIdentificacion ?? ""}`, busquedaCliente)
   );
   const [editingClient, setEditingClient] = useState<typeof clientes[0] | null>(null);
+  const shownClient = useWhileClosing(editingClient, editingClient !== null);
   const [editForm, setEditForm] = useState({
     tipoIdentificacion: "",
     numeroIdentificacion: "",
@@ -602,7 +604,7 @@ export default function ConfiguracionFacturacionPage() {
       <Dialog open={!!editingClient} onOpenChange={(open) => !open && setEditingClient(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Datos Fiscales - {editingClient?.name}</DialogTitle>
+            <DialogTitle>Datos Fiscales - {shownClient?.name}</DialogTitle>
             <DialogDescription>
               Información para facturación electrónica ante el SRI
             </DialogDescription>

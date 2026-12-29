@@ -11,6 +11,7 @@ import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/components/ui/use-toast";
 import type { AccessActor } from "@/lib/access-policy";
 import { buildQueue, canMoveTo, pickFocus, type FactoryTask, type FactoryView, type NextStep } from "@/lib/content-factory";
+import { isStaleVersionError, STALE_VERSION_MESSAGE } from "@/lib/stale-version";
 import type { User } from "@prisma/client";
 import { FactoryCalendar } from "./factory-calendar";
 import { FactoryClientPace } from "./factory-client-pace";
@@ -49,6 +50,9 @@ export function FactoryDashboard({ data, actor, clients, monthSummary }: Factory
   const [openTask, setOpenTask] = useState<ContentTaskWithClient | null>(null);
   const [isLoadingTask, setIsLoadingTask] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
+  const isSheetOpen = Boolean(openTask) || isLoadingTask;
+  // Se monta con la primera ficha y ahí sigue, para que pueda animar su cierre.
+  const [hasSheet, setHasSheet] = useState(false);
   const lastRequest = useRef("");
   useEffect(() => {
     const timer = setTimeout(() => void loadTaskSheet().catch(() => undefined), 1000);
@@ -60,12 +64,13 @@ export function FactoryDashboard({ data, actor, clients, monthSummary }: Factory
     // La ficha se abre ya; sus datos la completan al llegar.
     setOpenTask(null);
     setIsLoadingTask(true);
-    const detail = await getTaskDetail(taskId).catch(() => null);
+    setHasSheet(true);
+    const detail = await getTaskDetail(taskId).catch((error: unknown) => ({ success: false as const, data: undefined, error: isStaleVersionError(error) ? STALE_VERSION_MESSAGE : undefined }));
     // Si se cerró o ya se pidió otra ficha, esta respuesta llega tarde.
     if (lastRequest.current !== taskId) return;
     setIsLoadingTask(false);
-    if (!detail?.success || !detail.data) {
-      toast({ variant: "destructive", title: "No se pudo abrir la tarea", description: detail?.error ?? "Revisa tu conexión e inténtalo de nuevo." });
+    if (!detail.success || !detail.data) {
+      toast({ variant: "destructive", title: "No se pudo abrir la tarea", description: detail.error ?? "Revisa tu conexión e inténtalo de nuevo." });
       return;
     }
     setOpenTask(detail.data);
@@ -99,7 +104,7 @@ export function FactoryDashboard({ data, actor, clients, monthSummary }: Factory
       toast({
         variant: "destructive",
         title: "No se guardó el cambio",
-        description: error instanceof Error && error.message ? error.message : "Revisa tu conexión e inténtalo de nuevo.",
+        description: isStaleVersionError(error) ? STALE_VERSION_MESSAGE : error instanceof Error && error.message ? error.message : "Revisa tu conexión e inténtalo de nuevo.",
       });
       return false;
     }
@@ -124,13 +129,13 @@ export function FactoryDashboard({ data, actor, clients, monthSummary }: Factory
     setCover("image" in change
       ? { coverImageUrl: change.image, coverReadyAt: null }
       : { ...previous, coverReadyAt: change.ready ? new Date() : null });
-    const result = await updateTaskCover(task.id, change).catch(() => null);
-    if (!result?.success) {
+    const result = await updateTaskCover(task.id, change).catch((error: unknown) => ({ success: false as const, data: undefined, error: isStaleVersionError(error) ? STALE_VERSION_MESSAGE : undefined }));
+    if (!result.success) {
       setCover(previous);
       toast({
         variant: "destructive",
         title: "No se guardó la portada",
-        description: result?.error ?? "Revisa tu conexión e inténtalo de nuevo.",
+        description: result.error ?? "Revisa tu conexión e inténtalo de nuevo.",
       });
       return false;
     }
@@ -174,11 +179,11 @@ export function FactoryDashboard({ data, actor, clients, monthSummary }: Factory
 
       <FactoryCalendar view={view} calendar={calendar} now={now} onOpen={actions.onOpen} />
 
-      {(openTask || isLoadingTask) && (
+      {hasSheet && (
         <TaskSheet
           task={openTask}
           loading={isLoadingTask}
-          open
+          open={isSheetOpen}
           onOpenChange={(isOpen) => { if (!isOpen) closeTask(); }}
           onCoverChange={(taskId, cover) =>
             setTasks((current) => current.map((item) => (item.id === taskId ? { ...item, ...cover } : item)))}

@@ -108,6 +108,12 @@
   }
 }
 
+@keyframes dialogFrameHold {
+  from, to {
+    visibility: visible;
+  }
+}
+
 @keyframes slideInFromRight {
   from {
     opacity: 0;
@@ -238,6 +244,13 @@
   
   .animate-dialogHide {
     animation: dialogHide 150ms ease-out forwards;
+  }
+
+  /* Radix quita el marco que centra el diálogo en cuanto no tiene animación, y con
+     él el contenido a medio cerrar: esta espera dura lo mismo que dialogHide. */
+  .totem-dialog-frame:has(> [data-state="closed"]) {
+    animation: dialogFrameHold 150ms;
+    pointer-events: none;
   }
 
   /* Sheet animations */
